@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Food Cost Calculator</title>
+<meta name="claude:search" content="A food cost calculator for a restaurant kitchen. Staff log ingredient prices from suppliers, build recipes and sub-recipes from those ingredients, and see batch cost, portion cost, food-cost percentage and a suggested selling price against a target. Deep green and cream, with a sidebar, recipe cards and a live cost readout, like a modern recipe costing app.">
+
+<!-- ===================== SETUP: paste your Supabase keys here =====================
+     Leave both empty to run in DEMO MODE (sample data saved only in this browser).
+     See SETUP.md for the step-by-step guide. -->
+<script>
+window.FOODCOST_CONFIG = {
+  supabaseUrl: “https://xijpwjmkbpfeaxygddan.supabase.co/rest/v1/“ ,
+  supabaseAnonKey: “eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhpanB3am1rYnBmZWF4eWdkZGFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NTE5NzksImV4cCI6MjExMjMyNzk3OX0.XxnLyZndu28KWOYxMYbX-mwRXdfWusS5mo0O6RGU37M”
+</script>
+<!-- ================================================================================ -->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, modern kitchen software — plain words, big numbers, nothing fussy.
+   IDEA: the restaurant's own costing app: Sambal green sidebar, cream workspace, cards you tap.
+   PICTURE: the recipe's live readout — a deep green card with the food-cost % and a target scale.
+   COLOUR and TYPE: #1a3020 green, #fffcf6 cream, chili red only for problems; Plus Jakarta Sans throughout.
+   LAYOUT: sidebar + content on desktop; top bar + bottom tabs on phones. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fffcf6,#0d1710);--card:light-dark(#ffffff,#142219);--soft:light-dark(#f4f0e6,#1a2b20);
+--ink:light-dark(#1a3020,#f1eee5);--mute:light-dark(#617062,#9fb0a1);--line:light-dark(#ebe5d8,#24382a);
+--side:light-dark(#1a3020,#0a130d);--cream:#fffcf6;--pri:light-dark(#1a3020,#d7ead0);--priink:light-dark(#fffcf6,#0d1710);
+--ok:light-dark(#2b7a4b,#74d59e);--okbg:light-dark(#e6f2ea,#163322);
+--bad:light-dark(#c33a1f,#ff8d74);--badbg:light-dark(#fbe9e4,#3a1a13);
+--warn:light-dark(#9a6200,#f3bd52);--warnbg:light-dark(#fbf1dc,#33280f);
+--sh:0 1px 2px rgba(26,48,32,.05),0 6px 20px rgba(26,48,32,.06);--r:16px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(28px,3.4vw,38px);font-weight:800}h2{font-size:20px;font-weight:700}h3{font-size:17px;font-weight:700}
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+.side{background:var(--side);color:var(--cream);padding:22px 16px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh}
+.logo{display:flex;gap:12px;align-items:center;padding:0 6px}
+.mark{width:42px;height:42px;border-radius:12px;background:var(--cream);color:#1a3020;display:grid;place-items:center;font-weight:800;font-size:20px;flex:none}
+.logo b{display:block;font-size:18px;line-height:1.2}.logo small{opacity:.7;font-size:13px}
+.switch label{color:rgba(255,252,246,.65);font-size:12px}
+.switch select{background:rgba(255,252,246,.08);color:var(--cream);border-color:rgba(255,252,246,.2)}
+.switch option{color:#1a3020;background:#fffcf6}
+nav{display:grid;gap:4px}
+nav a{display:flex;gap:12px;align-items:center;padding:11px 12px;border-radius:12px;text-decoration:none;font-weight:600;color:rgba(255,252,246,.78);min-height:44px}
+nav a svg{width:20px;height:20px;flex:none}
+nav a:hover{background:rgba(255,252,246,.07);color:var(--cream)}
+nav a.on{background:var(--cream);color:#1a3020}
+.me{margin-top:auto;font-size:13px;display:grid;gap:8px;color:rgba(255,252,246,.75)}
+.me .em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me button{background:transparent;color:var(--cream);border-color:rgba(255,252,246,.25);min-height:38px;font-size:14px;justify-content:center}
+main{padding:28px clamp(16px,3.5vw,44px) 90px;max-width:1240px;width:100%}
+.page-h{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:22px}
+.page-h p{margin:6px 0 0;color:var(--mute)}
+input,select,textarea,button{font:inherit;font-size:16px;color:inherit}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%;transition:border-color .15s}
+input:hover,select:hover,textarea:hover{border-color:var(--mute)}
+textarea{min-height:90px;resize:vertical}
+:focus-visible{outline:3px solid light-dark(#9cc79a,#4c8a5c);outline-offset:2px}
+button,.btn{cursor:pointer;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:10px 18px;min-height:44px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;transition:transform .1s,background .15s}
+button:active{transform:scale(.98)}
+.pri{background:var(--pri);border-color:var(--pri);color:var(--priink)}
+.pri:hover{filter:brightness(1.15)}
+.link{border:0;background:none;padding:4px 2px;min-height:0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-weight:600;border-radius:4px}
+.danger{color:var(--bad)}
+.icon{border:0;background:none;color:var(--mute);min-height:40px;width:40px;padding:0;justify-content:center;border-radius:10px}
+.icon:hover{background:var(--badbg);color:var(--bad)}
+.icon svg{width:18px;height:18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sp{flex:1}
+.mute{color:var(--mute)}.sm{font-size:14px}.xs{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:20px}
+.card>h2{margin-bottom:14px}
+.demo{background:var(--soft);border-radius:14px;padding:12px 16px;margin-bottom:22px;font-size:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:22px}
+.qa{display:flex;gap:14px;align-items:center;padding:16px 18px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);box-shadow:var(--sh);text-align:left;white-space:normal;font-weight:600;min-height:72px}
+.qa:hover{border-color:var(--ink)}
+.qa span.i{width:40px;height:40px;border-radius:12px;background:var(--soft);display:grid;place-items:center;flex:none}
+.qa svg{width:20px;height:20px}.qa small{display:block;font-weight:500;color:var(--mute);font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:22px}
+.kpi{padding:16px 18px}.kpi .k{font-size:14px;color:var(--mute);font-weight:500}
+.kpi .v{font-size:34px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.2}
+.kpi input{font-size:28px;font-weight:800;max-width:100px;padding:2px 10px;min-height:44px}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--soft);color:var(--mute)}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.bad{background:var(--badbg);color:var(--bad)}.pill.warn{background:var(--warnbg);color:var(--warn)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.alerts{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.alerts a{display:grid;gap:4px;padding:12px;border-radius:12px;text-decoration:none}
+.alerts a:hover{background:var(--soft)}
+.alerts b{font-weight:700}
+.bars{display:grid;gap:12px}
+.bar{display:grid;gap:6px;text-decoration:none}
+.bar .lab{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:600}
+.meter{position:relative;height:10px;background:var(--soft);border-radius:99px}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--ok)}
+.meter i.over{background:var(--bad)}.meter i.warn{background:var(--warn)}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.search{position:relative;flex:1 1 240px;max-width:360px}
+.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--mute)}
+.search input{padding-left:38px}
+.seg{display:inline-flex;background:var(--soft);border-radius:999px;padding:4px}
+.seg button{border:0;background:none;min-height:36px;padding:6px 14px}.seg button.on{background:var(--card);box-shadow:var(--sh)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.rcard{display:grid;gap:10px;text-decoration:none;padding:18px;transition:border-color .15s,transform .15s}
+.rcard:hover{border-color:var(--ink);transform:translateY(-2px)}
+.rcard .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.rcard .fig{display:flex;align-items:baseline;gap:8px}.rcard .fig b{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.rcard .foot{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);border-top:1px solid var(--line);padding-top:10px}
+.sec-t{display:flex;align-items:baseline;gap:10px;margin:30px 0 14px}
+table{border-collapse:collapse;width:100%}
+th{font-size:13px;color:var(--mute);font-weight:600;text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tcard{padding:6px 8px}
+tr.hov:hover td{background:var(--soft)}
+td a.nm{font-weight:700;text-decoration:none}td a.nm:hover{text-decoration:underline}
+.empty{padding:36px 20px;border:2px dashed var(--line);border-radius:var(--r);text-align:center;color:var(--mute);display:grid;gap:12px;justify-items:center}
+.back{display:inline-flex;gap:6px;align-items:center;margin-bottom:10px;text-decoration:none;color:var(--mute);font-weight:600;font-size:14px}
+.back:hover{color:var(--ink)}
+.title-in{font-size:clamp(26px,3.2vw,36px);font-weight:800;letter-spacing:-.01em;border:1px solid transparent;background:transparent;padding:4px 10px;margin-left:-10px;border-radius:12px}
+.title-in:hover{border-color:var(--line)}.title-in:focus{background:var(--card)}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0 22px}
+label{display:grid;gap:6px;font-size:14px;color:var(--mute);font-weight:600}
+label.inline{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:500}label.inline input{width:20px;height:20px;min-height:0}
+.hint{font-weight:500;font-size:13px;color:var(--mute)}
+.rgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.readout{position:sticky;top:20px;background:light-dark(#1a3020,#1d3726);color:var(--cream);border-radius:20px;padding:22px;display:grid;gap:16px;box-shadow:0 10px 30px rgba(26,48,32,.25)}
+.readout .k{font-size:13px;opacity:.75;font-weight:500}
+.readout .big{font-size:60px;font-weight:800;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.readout .rr{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding-top:12px;border-top:1px solid rgba(255,252,246,.14)}
+.readout .rr b{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.readout label{color:rgba(255,252,246,.75)}
+.readout input{background:rgba(255,252,246,.95);color:#1a3020;border:0;font-weight:700;font-size:18px}
+.readout .meter{background:rgba(255,252,246,.15);height:12px;margin:12px 0 20px}
+.readout .meter i{background:#8fd4a5}.readout .meter i.over{background:#ff8d74}.readout .meter i.warn{background:#f3bd52}
+.readout .meter b{background:var(--cream)}
+.readout .meter em{position:absolute;top:18px;font-style:normal;font-size:12px;opacity:.75;transform:translateX(-50%);white-space:nowrap}
+.readout .pill{background:rgba(255,252,246,.12);color:var(--cream)}
+.readout .pill.bad{background:#ff8d74;color:#3a1209}.readout .pill.ok{background:#8fd4a5;color:#0d2416}.readout .pill.warn{background:#f3bd52;color:#2e2104}
+.readout button{background:var(--cream);color:#1a3020;border:0;min-height:38px;padding:6px 14px;font-size:14px}
+.readout .issues{background:rgba(255,141,116,.16);border-radius:12px;padding:10px 12px;font-size:14px}
+.readout .issues ul{margin:4px 0 0;padding-left:18px}
+.lines td{padding:8px}.lines input,.lines select{min-height:40px;padding:6px 10px}
+.lines .q{width:92px}.lines .u{width:104px}
+.addline{display:grid;grid-template-columns:minmax(0,1fr) 100px 110px auto;gap:8px;margin-top:14px;padding:12px;background:var(--soft);border-radius:14px}
+.combo{position:relative}
+.combo ul{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 6px);margin:0;padding:6px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.15);max-height:320px;overflow:auto}
+.combo li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;cursor:pointer}
+.combo li small{display:block;color:var(--mute);font-size:12px;font-weight:500}
+.combo li b{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+.combo li.act,.combo li:hover{background:var(--soft)}
+.combo li.new{color:var(--ok);font-weight:600}
+dialog{border:0;border-radius:22px;padding:0;width:min(560px,calc(100vw - 24px));background:var(--bg);color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,13,.55);backdrop-filter:blur(2px)}
+dialog form{padding:24px;display:grid;gap:16px}
+.dh{display:flex;justify-content:space-between;align-items:center}
+.step{display:grid;gap:12px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.step>.t{font-weight:700;font-size:15px}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.pv{background:var(--pri);color:var(--priink);border-radius:14px;padding:14px 16px}
+.pv b{font-size:24px;font-weight:800;display:block}
+#toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,10px);background:var(--pri);color:var(--priink);padding:12px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:20;box-shadow:var(--sh)}
+#toast.on{opacity:1;transform:translate(-50%,0)}#toast.err{background:var(--bad);color:#fff}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--side)}
+.login .box{background:var(--bg);border-radius:24px;padding:32px;width:min(420px,100%);display:grid;gap:16px}
+.login .box form{display:grid;gap:14px}
+.scroll{overflow-x:auto}
+@media(max-width:1000px){.rgrid{grid-template-columns:minmax(0,1fr)}.readout{position:static;order:-1}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+ .shell{grid-template-columns:minmax(0,1fr)}
+ .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px 16px;gap:10px}
+ .switch{order:3;width:100%}.switch label{display:none}
+ .me{margin:0 0 0 auto;display:flex}.me .em,.me .pwb{display:none}
+ nav{position:fixed;bottom:0;left:0;right:0;z-index:10;grid-template-columns:repeat(5,1fr);background:var(--side);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:2px}
+ nav a{flex-direction:column;gap:2px;font-size:11px;padding:6px 2px;justify-content:center;text-align:center}
+ main{padding-top:20px}
+}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 4px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;white-space:normal;color:var(--mute);font-size:13px}.stack td:empty{display:none}
+ .addline{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.addline .combo{grid-column:1/-1}.addline button{grid-column:1/-1;justify-content:center}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="shell" id="shell">
+  <aside class="side">
+    <div class="logo"><span class="mark" id="mark">S</span><div><b id="rname">Food cost</b><small>Food cost calculator</small></div></div>
+    <div class="switch" id="switch"></div>
+    <nav id="nav"></nav>
+    <div class="me" id="who"></div>
+  </aside>
+  <main id="app"><p class="mute">Loading…</p></main>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<!-- Starter data imported from "Sambal COGS Table.xlsx" (Sambal only) -->
+<script type="application/json" id="starter">{"suppliers":[{"k":"a1","name":"A1"},{"k":"monin","name":"Monin"},{"k":"cocktail emporium","name":"Cocktail Emporium"},{"k":"lcbo","name":"LCBO"},{"k":"sysco","name":"Sysco"},{"k":"amazon","name":"Amazon"},{"k":"costco","name":"Costco"},{"k":"dillon's","name":"Dillon's"},{"k":"iceman","name":"Iceman"},{"k":"asian grocery","name":"Asian Grocery"},{"k":"indonesia","name":"Indonesia"},{"k":"larissa","name":"Larissa"},{"k":"galaxy","name":"Galaxy"},{"k":"fruitland","name":"Fruitland"},{"k":"charlie's meat","name":"Charlie's Meat"},{"k":"ap produce","name":"AP Produce"},{"k":"gfs","name":"GFS"},{"k":"marufumi","name":"Marufumi"},{"k":"walmart","name":"Walmart"},{"k":"oey","name":"Oey"},{"k":"winnie","name":"Winnie"}],"ingredients":[{"k":"agave syrup","name":"Agave Syrup","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"angostura bitter","name":"Angostura Bitter","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"cocktail emporium"},{"k":"aperol","name":"Aperol","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"bacardi rum","name":"Bacardi Rum","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"bearface whisky","name":"Bearface Whisky","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"benedictine","name":"Benedictine","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"black pepper ground","name":"Black Pepper Ground","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"campari","name":"Campari","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"cardamom pods","name":"Cardamom Pods","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"casamigos mezcal","name":"Casamigos Mezcal","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"cherry","name":"Cherry","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"amazon"},{"k":"chia seeds","name":"Chia Seeds","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"cincau","name":"Cincau","dept":"bar","base_type":"c","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"cinnamon powder","name":"Cinnamon Powder","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"cinnamon stick","name":"Cinnamon Stick","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"sysco"},{"k":"citric","name":"Citric","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"cloves","name":"Cloves","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"club soda","name":"Club Soda","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"coconut water","name":"Coconut Water","dept":"both","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"Supplier: Costco","pref":"costco"},{"k":"cocopandan marjan syrup","name":"Cocopandan Marjan Syrup","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"coffee intstant","name":"Coffee Intstant","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"condensed milk","name":"Condensed Milk","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"dehydrated lime","name":"Dehydrated Lime","dept":"bar","base_type":"c","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"sysco"},{"k":"dillon's gin","name":"Dillon's Gin","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"dillon's"},{"k":"dillon's vodka","name":"Dillon's Vodka","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"dillon's"},{"k":"donini merlot","name":"Donini Merlot","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"egg white","name":"Egg White","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"costco"},{"k":"egg yolk","name":"Egg Yolk","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"sysco"},{"k":"ferrand dry curacao","name":"Ferrand Dry Curacao","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"flor de cana rum","name":"Flor De Cana Rum","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"g. marquis pinot noir","name":"G. Marquis Pinot Noir","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"ginger","name":"Ginger","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"sysco"},{"k":"ginger powder","name":"Ginger Powder","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"guava juice","name":"Guava Juice","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"gula aren","name":"Gula Aren","dept":"both","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"hibiscus","name":"Hibiscus","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"honey","name":"Honey","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"kecap manis","name":"Kecap Manis","dept":"both","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"king cube","name":"King Cube","dept":"bar","base_type":"c","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"iceman"},{"k":"labbe francois cassis","name":"Labbe Francois Cassis","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"lemon","name":"Lemon","dept":"bar","base_type":"c","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"lemongrass","name":"Lemongrass","dept":"both","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"lime","name":"Lime","dept":"bar","base_type":"c","category":"Bar pantry","alt_qty":70,"alt_unit":"g","notes":"","pref":"sysco"},{"k":"lime leaves","name":"Lime Leaves","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"luxardo maraschino liqueur","name":"Luxardo Maraschino Liqueur","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"malic","name":"Malic","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"amazon"},{"k":"mcguinness creme de cacao","name":"McGuinness Creme de Cacao","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"milk","name":"Milk","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"sysco"},{"k":"mionetto sparkling wine","name":"Mionetto Sparkling Wine","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"nastar","name":"Nastar","dept":"bar","base_type":"c","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"nata de coco","name":"Nata De Coco","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"nutmeg ground","name":"Nutmeg Ground","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"orange","name":"Orange","dept":"bar","base_type":"c","category":"Bar pantry","alt_qty":200,"alt_unit":"g","notes":"","pref":"sysco"},{"k":"pandan extract","name":"Pandan Extract","dept":"both","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"pandan leaves","name":"Pandan Leaves","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"asian grocery"},{"k":"passionfruit juice","name":"Passionfruit Juice","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"sysco"},{"k":"pineapple juice","name":"Pineapple Juice","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"sambal oelek","name":"Sambal Oelek","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"santa margherita p.g.","name":"Santa Margherita P.G.","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"soursop juice","name":"Soursop Juice","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"st remy brandy","name":"St Remy Brandy","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"straw","name":"Straw","dept":"bar","base_type":"c","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"a1"},{"k":"sugar","name":"Sugar","dept":"both","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"Pack: 20 kg · Supplier: A1","pref":"a1"},{"k":"sweet vermouth dolin","name":"Sweet Vermouth Dolin","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"tajin","name":"Tajin","dept":"bar","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"sysco"},{"k":"tamarind","name":"Tamarind","dept":"both","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"No price in the COGS sheet yet","pref":null},{"k":"tea","name":"Tea","dept":"bar","base_type":"c","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"Tea bags","pref":"indonesia"},{"k":"tromba tequila","name":"Tromba Tequila","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"vanilla extract","name":"Vanilla Extract","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":"sysco"},{"k":"water","name":"Water","dept":"bar","base_type":"v","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"willm riesling","name":"Willm Riesling","dept":"bar","base_type":"v","category":"Spirits & wine","alt_qty":null,"alt_unit":null,"notes":"","pref":"lcbo"},{"k":"yellow sugar","name":"Yellow Sugar","dept":"both","base_type":"w","category":"Bar pantry","alt_qty":null,"alt_unit":null,"notes":"Pack: 2 kg · Supplier: Costco","pref":"sysco"},{"k":"agar-agar (swallow)","name":"Agar-agar (Swallow)","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 7 gr · Supplier: Larissa","pref":null},{"k":"anchovies","name":"Anchovies","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 200 gr · Supplier: Galaxy","pref":null},{"k":"aromatic","name":"Aromatic","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"banana chips","name":"Banana chips","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Larissa","pref":null},{"k":"bean sprouts","name":"Bean sprouts","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 200 gr · Supplier: Fruitland","pref":null},{"k":"beef bone","name":"Beef bone","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 32 kg · Supplier: Charlie's meat","pref":null},{"k":"beef shank","name":"Beef Shank","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 26 kg · Supplier: Charlie's meat","pref":null},{"k":"biscoff","name":"Biscoff","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"eggs","name":"Eggs","dept":"kitchen","base_type":"c","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 15 dz · Supplier: Sysco","pref":null},{"k":"bumbu rendang indo","name":"Bumbu rendang indo","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 1 kg · Supplier: Indonesia","pref":null},{"k":"butter","name":"Butter","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 454 gr · Supplier: Costco","pref":null},{"k":"carrot","name":"Carrot","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: AP Produce","pref":null},{"k":"chicken bone","name":"Chicken bone","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Charlie's meat","pref":null},{"k":"chicken breast","name":"Chicken Breast","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 5 kg · Supplier: Charlie's meat","pref":null},{"k":"coconut milk","name":"Coconut milk","dept":"kitchen","base_type":"v","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 400 ml · Supplier: A1","pref":null},{"k":"coconut oil","name":"Coconut oil","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 2.3 kg · Supplier: Costco","pref":null},{"k":"cucumber","name":"Cucumber","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: AP Produce","pref":null},{"k":"enak eco","name":"Enak Eco","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 490 g · Supplier: Indonesia","pref":null},{"k":"fish paste","name":"Fish paste","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"fish sauce","name":"Fish Sauce","dept":"kitchen","base_type":"v","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 4.5 lt · Supplier: A1","pref":null},{"k":"fried onion","name":"Fried onion","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 400 gr · Supplier: A1","pref":null},{"k":"frozen wings","name":"Frozen wings","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 2 kg · Supplier: Sysco","pref":"sysco"},{"k":"galangal","name":"Galangal","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 200 gr · Supplier: Galaxy","pref":"galaxy"},{"k":"garlic chips","name":"Garlic Chips","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Larissa","pref":null},{"k":"garlic puree","name":"Garlic puree","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: AP Produce","pref":null},{"k":"garnish","name":"Garnish","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"gelatin","name":"Gelatin","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 1 kg · Supplier: GFS","pref":"gfs"},{"k":"ground chicken","name":"Ground chicken","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 5 kg · Supplier: Charlie's Meat","pref":null},{"k":"gula semut","name":"Gula semut","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Indonesia","pref":null},{"k":"heavy cream 35%","name":"Heavy cream 35%","dept":"kitchen","base_type":"v","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 1 l · Supplier: Sysco","pref":"sysco"},{"k":"kale","name":"Kale","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 800 gr · Supplier: Fruitland","pref":null},{"k":"kerupuk kuning","name":"Kerupuk kuning","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Larissa","pref":null},{"k":"lettuce","name":"Lettuce","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"marination","name":"Marination","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"molten chocolate frozen","name":"Molten chocolate frozen","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Sysco","pref":null},{"k":"nasi","name":"Nasi","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"nesquick chocolate syrup","name":"Nesquick chocolate syrup","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"noodles","name":"Noodles","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 100 g · Supplier: Marufumi","pref":null},{"k":"oil","name":"Oil","dept":"kitchen","base_type":"v","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 16 l · Supplier: A1/Costco/Galaxy","pref":null},{"k":"oyster sauce","name":"Oyster Sauce","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 2.2 kg · Supplier: A1","pref":null},{"k":"peanut","name":"Peanut","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 121 kg · Supplier: A1","pref":"a1"},{"k":"peanut butter","name":"Peanut Butter","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 2 kg · Supplier: Walmart","pref":null},{"k":"peanut skinless","name":"Peanut skinless","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 50 lb · Supplier: A1","pref":"a1"},{"k":"ribs","name":"Ribs","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 21 kg · Supplier: Charlie's meat","pref":"charlie's meat"},{"k":"rice","name":"Rice","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 8 kg","pref":null},{"k":"rice cake","name":"Rice cake","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 600 gr · Supplier: Oey","pref":null},{"k":"rice flour","name":"Rice Flour","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 400 gr · Supplier: Galaxy","pref":null},{"k":"royco","name":"Royco","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 224 g · Supplier: Larissa","pref":null},{"k":"salt","name":"Salt","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 1.36 kg · Supplier: GFS · Sheet price $141.43 for 1.36 kg looks wrong — not imported","pref":null},{"k":"sago","name":"Sago","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"shallot","name":"Shallot","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 1.36 kg · Supplier: Costco","pref":null},{"k":"shepherd pepper","name":"Shepherd pepper","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: AP Produce","pref":null},{"k":"shrimp","name":"Shrimp","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 1.13 kg · Supplier: Sysco","pref":null},{"k":"shrimp crackers","name":"Shrimp Crackers","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Costco","pref":null},{"k":"skewers","name":"Skewers","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: A1","pref":null},{"k":"soy sauce","name":"Soy Sauce","dept":"kitchen","base_type":"v","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 4 l · Supplier: Sysco","pref":null},{"k":"tahu","name":"Tahu","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Winnie","pref":null},{"k":"tapioca starch","name":"Tapioca starch","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 400 gr · Supplier: Galaxy","pref":null},{"k":"tempe","name":"Tempe","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Larissa","pref":null},{"k":"terasi","name":"Terasi","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Oey","pref":null},{"k":"thai chili","name":"Thai Chili","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"toasted shredded coconut","name":"Toasted Shredded Coconut","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"turmeric","name":"Turmeric","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"","pref":null},{"k":"uduk seasoning","name":"Uduk seasoning","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 1 kg · Supplier: Indonesia","pref":null},{"k":"vanilla ice cream","name":"Vanilla ice cream","dept":"kitchen","base_type":"v","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 8 l · Supplier: Sysco","pref":"sysco"},{"k":"vermicelli","name":"Vermicelli","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 500 gr · Supplier: Galaxy","pref":null},{"k":"white vinegar","name":"White vinegar","dept":"kitchen","base_type":"v","category":"","alt_qty":null,"alt_unit":null,"notes":"Pack: 4 l · Supplier: A1","pref":null},{"k":"wonton","name":"Wonton","dept":"kitchen","base_type":"w","category":"","alt_qty":null,"alt_unit":null,"notes":"Supplier: Galaxy","pref":null}],"purchases":[{"ing":"agave syrup","sup":"a1","price":71.19,"qty":4.0,"size":1.0,"unit":"l","note":"Item code #CON1012"},{"ing":"agave syrup","sup":"monin","price":97.0,"qty":4.0,"size":1.0,"unit":"l","note":""},{"ing":"angostura bitter","sup":"cocktail emporium","price":28.99,"qty":1.0,"size":200.0,"unit":"ml","note":""},{"ing":"aperol","sup":"lcbo","price":25.17,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #176834"},{"ing":"bacardi rum","sup":"lcbo","price":61.79,"qty":1.0,"size":1750.0,"unit":"ml","note":"Item code #45898"},{"ing":"bearface whisky","sup":"lcbo","price":37.32,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #36885"},{"ing":"benedictine","sup":"lcbo","price":36.87,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #24174"},{"ing":"black pepper ground","sup":"a1","price":61.49,"qty":1.0,"size":1700.0,"unit":"g","note":"Item code #SPK238"},{"ing":"black pepper ground","sup":"sysco","price":92.43,"qty":1.0,"size":2100.0,"unit":"g","note":"Item code 5030921"},{"ing":"campari","sup":"lcbo","price":31.99,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #277954"},{"ing":"cardamom pods","sup":"a1","price":32.99,"qty":1.0,"size":325.0,"unit":"g","note":"Item code #SPK295"},{"ing":"cardamom pods","sup":"sysco","price":54.87,"qty":1.0,"size":300.0,"unit":"g","note":"Item code #7421948"},{"ing":"casamigos mezcal","sup":"lcbo","price":80.34,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #609362"},{"ing":"cherry","sup":"a1","price":196.19,"qty":12.0,"size":1.0,"unit":"kg","note":"Item code #CAN317"},{"ing":"cherry","sup":"amazon","price":129.99,"qty":1.0,"size":3300.0,"unit":"g","note":""},{"ing":"chia seeds","sup":"a1","price":30.29,"qty":4.0,"size":567.0,"unit":"g","note":"Item code #SPI026"},{"ing":"chia seeds","sup":"sysco","price":120.88,"qty":1.0,"size":5000.0,"unit":"g","note":"Item code #3700277"},{"ing":"cinnamon powder","sup":"a1","price":8.99,"qty":1.0,"size":380.0,"unit":"g","note":"Item code #SPK259"},{"ing":"cinnamon powder","sup":"sysco","price":21.94,"qty":1.0,"size":550.0,"unit":"g","note":"Item code #7232804"},{"ing":"cinnamon stick","sup":"a1","price":25.29,"qty":1.0,"size":5.0,"unit":"lb","note":"Item code #SPA017"},{"ing":"cinnamon stick","sup":"sysco","price":23.48,"qty":1.0,"size":290.0,"unit":"g","note":"Item code #7318454"},{"ing":"citric","sup":"amazon","price":39.65,"qty":1.0,"size":10.0,"unit":"lb","note":""},{"ing":"citric","sup":"a1","price":113.49,"qty":9.0,"size":830.0,"unit":"g","note":"Item code #SPK261"},{"ing":"cloves","sup":"a1","price":56.19,"qty":1.0,"size":5.0,"unit":"lb","note":"Item code #SPI127"},{"ing":"club soda","sup":"a1","price":9.39,"qty":12.0,"size":355.0,"unit":"ml","note":""},{"ing":"club soda","sup":"sysco","price":12.41,"qty":12.0,"size":355.0,"unit":"ml","note":""},{"ing":"coconut water","sup":"costco","price":29.29,"qty":9.0,"size":1000.0,"unit":"ml","note":"Item code #1495250"},{"ing":"coffee intstant","sup":"a1","price":206.69,"qty":12.0,"size":475.0,"unit":"g","note":""},{"ing":"coffee intstant","sup":"sysco","price":347.68,"qty":6.0,"size":1000.0,"unit":"g","note":""},{"ing":"condensed milk","sup":"a1","price":113.49,"qty":24.0,"size":300.0,"unit":"ml","note":""},{"ing":"condensed milk","sup":"sysco","price":127.25,"qty":24.0,"size":300.0,"unit":"ml","note":""},{"ing":"dehydrated lime","sup":"sysco","price":82.38,"qty":1.0,"size":256.0,"unit":"each","note":"Item code #7204088"},{"ing":"dillon's gin","sup":"dillon's","price":24.53,"qty":1.0,"size":750.0,"unit":"ml","note":""},{"ing":"dillon's gin","sup":"lcbo","price":35.48,"qty":1.0,"size":750.0,"unit":"ml","note":""},{"ing":"dillon's vodka","sup":"dillon's","price":23.73,"qty":1.0,"size":750.0,"unit":"ml","note":""},{"ing":"dillon's vodka","sup":"lcbo","price":32.17,"qty":1.0,"size":750.0,"unit":"ml","note":""},{"ing":"donini merlot","sup":"lcbo","price":8.61,"qty":1.0,"size":1000.0,"unit":"ml","note":"Item code #160358"},{"ing":"egg white","sup":"costco","price":6.19,"qty":4.0,"size":500.0,"unit":"ml","note":"Item code #313973"},{"ing":"egg white","sup":"a1","price":6.19,"qty":1.0,"size":500.0,"unit":"g","note":"Item code DAI117"},{"ing":"egg yolk","sup":"sysco","price":92.56,"qty":12.0,"size":1.0,"unit":"kg","note":"Item code #0260695"},{"ing":"ferrand dry curacao","sup":"lcbo","price":38.51,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #23057"},{"ing":"flor de cana rum","sup":"lcbo","price":29.55,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #602920"},{"ing":"g. marquis pinot noir","sup":"lcbo","price":18.05,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #258673"},{"ing":"ginger","sup":"sysco","price":40.58,"qty":1.0,"size":2267.0,"unit":"g","note":"Item code #1185545"},{"ing":"ginger powder","sup":"a1","price":71.29,"qty":20.0,"size":400.0,"unit":"g","note":"Item code #SPI093"},{"ing":"ginger powder","sup":"sysco","price":134.86,"qty":12.0,"size":375.0,"unit":"g","note":"Item code #9887894"},{"ing":"guava juice","sup":"a1","price":29.79,"qty":12.0,"size":1000.0,"unit":"ml","note":"Item code #JUC126"},{"ing":"king cube","sup":"iceman","price":90.0,"qty":1.0,"size":100.0,"unit":"each","note":""},{"ing":"labbe francois cassis","sup":"lcbo","price":20.92,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #57281"},{"ing":"lemon","sup":"a1","price":46.49,"qty":1.0,"size":115.0,"unit":"each","note":"Item code #PRO013"},{"ing":"lemon","sup":"sysco","price":67.58,"qty":1.0,"size":140.0,"unit":"each","note":"Item code #1007533"},{"ing":"lime","sup":"sysco","price":109.81,"qty":1.0,"size":250.0,"unit":"each","note":"Item code #2700912"},{"ing":"luxardo maraschino liqueur","sup":"lcbo","price":31.2,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #57448"},{"ing":"malic","sup":"amazon","price":19.95,"qty":1.0,"size":100.0,"unit":"g","note":""},{"ing":"mcguinness creme de cacao","sup":"lcbo","price":20.77,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #631226"},{"ing":"milk","sup":"sysco","price":43.1,"qty":4.0,"size":4.0,"unit":"l","note":"Item code #9681248"},{"ing":"mionetto sparkling wine","sup":"lcbo","price":18.09,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #483339"},{"ing":"nutmeg ground","sup":"a1","price":23.29,"qty":1.0,"size":500.0,"unit":"g","note":"Item code #SPK315"},{"ing":"nutmeg ground","sup":"sysco","price":31.05,"qty":1.0,"size":525.0,"unit":"g","note":"Item code #9887944"},{"ing":"orange","sup":"sysco","price":9.44,"qty":1.0,"size":5.0,"unit":"lb","note":"Item code #7287874"},{"ing":"pandan leaves","sup":"asian grocery","price":2.0,"qty":1.0,"size":200.0,"unit":"g","note":""},{"ing":"passionfruit juice","sup":"sysco","price":43.55,"qty":12.0,"size":1.0,"unit":"l","note":"Item code #3981764"},{"ing":"pineapple juice","sup":"a1","price":29.79,"qty":12.0,"size":1.0,"unit":"l","note":"Item code #JUC269"},{"ing":"santa margherita p.g.","sup":"lcbo","price":17.74,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #106450"},{"ing":"soursop juice","sup":"a1","price":29.79,"qty":12.0,"size":1.0,"unit":"l","note":"Item code #JUC125"},{"ing":"st remy brandy","sup":"lcbo","price":62.29,"qty":1.0,"size":1750.0,"unit":"ml","note":"Item code #309773"},{"ing":"straw","sup":"a1","price":47.69,"qty":9.0,"size":500.0,"unit":"each","note":"Item code $STR018"},{"ing":"sugar","sup":"sysco","price":43.43,"qty":1.0,"size":20.0,"unit":"kg","note":"Item code #0405340"},{"ing":"sweet vermouth dolin","sup":"lcbo","price":14.44,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #370841"},{"ing":"tajin","sup":"sysco","price":142.92,"qty":12.0,"size":397.0,"unit":"g","note":"Item code #3741825"},{"ing":"tea","sup":"indonesia","price":1.0,"qty":1,"size":1,"unit":"each","note":""},{"ing":"tromba tequila","sup":"lcbo","price":45.25,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #271643"},{"ing":"vanilla extract","sup":"a1","price":24.79,"qty":1.0,"size":4.0,"unit":"l","note":"Item code #BAK086"},{"ing":"vanilla extract","sup":"sysco","price":42.34,"qty":1.0,"size":455.0,"unit":"ml","note":"Item code #1082229"},{"ing":"water","sup":null,"price":0,"qty":1,"size":1000,"unit":"l","note":"Tap water, no cost"},{"ing":"willm riesling","sup":"lcbo","price":16.62,"qty":1.0,"size":750.0,"unit":"ml","note":"Item code #11452"},{"ing":"yellow sugar","sup":"sysco","price":67.25,"qty":10.0,"size":2.0,"unit":"kg","note":"Item code #2732360"},{"ing":"frozen wings","sup":"sysco","price":70.39,"qty":1,"size":2,"unit":"kg","note":"From COGS sheet"},{"ing":"galangal","sup":"galaxy","price":2.29,"qty":1,"size":200,"unit":"g","note":"From COGS sheet"},{"ing":"gelatin","sup":"gfs","price":82.39,"qty":1,"size":1,"unit":"kg","note":"From COGS sheet"},{"ing":"heavy cream 35%","sup":"sysco","price":8.19,"qty":1,"size":1,"unit":"l","note":"From COGS sheet"},{"ing":"peanut","sup":"a1","price":121.99,"qty":1,"size":55,"unit":"lb","note":"From COGS sheet"},{"ing":"peanut skinless","sup":"a1","price":103.89,"qty":1,"size":50,"unit":"lb","note":"From COGS sheet"},{"ing":"ribs","sup":"charlie's meat","price":307.89,"qty":1,"size":21,"unit":"kg","note":"From COGS sheet"},{"ing":"rice","sup":null,"price":20.0,"qty":1,"size":8,"unit":"kg","note":"From COGS sheet"},{"ing":"sugar","sup":"a1","price":30.29,"qty":1,"size":20,"unit":"kg","note":"From COGS sheet"},{"ing":"vanilla ice cream","sup":"sysco","price":19.29,"qty":1,"size":8,"unit":"l","note":"From COGS sheet"}],"recipes":[{"k":"r0","name":"Rich Simple Syrup","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":2300,"yield_unit":"ml","selling_price":null},{"k":"r1","name":"Pandan Syrup","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":3200,"yield_unit":"ml","selling_price":null},{"k":"r2","name":"Coconut Water Syrup","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":1600,"yield_unit":"ml","selling_price":null},{"k":"r3","name":"Spiced Syrup","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":1010,"yield_unit":"ml","selling_price":null},{"k":"r4","name":"Honey Syrup","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":2400,"yield_unit":"ml","selling_price":null},{"k":"r5","name":"Tea Base","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":4000,"yield_unit":"ml","selling_price":null},{"k":"r6","name":"Lemon Juice","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":3000,"yield_unit":"ml","selling_price":null},{"k":"r7","name":"Lime Juice","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":2000,"yield_unit":"ml","selling_price":null},{"k":"r8","name":"Bir Pletok Premix","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":3800,"yield_unit":"ml","selling_price":null},{"k":"r9","name":"Adem Sari Cordial","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":1850,"yield_unit":"ml","selling_price":null},{"k":"r10","name":"Canis Caramel Syrup","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":270,"yield_unit":"ml","selling_price":null},{"k":"r11","name":"Gula Aren Syrup","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":1150,"yield_unit":"ml","selling_price":null},{"k":"r12","name":"Tamarind Syrup","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":810,"yield_unit":"ml","selling_price":null},{"k":"r13","name":"Nastar Premix","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":3000,"yield_unit":"ml","selling_price":null},{"k":"r14","name":"S'rai Lemongrass Gin","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":4125,"yield_unit":"ml","selling_price":null},{"k":"r15","name":"Orange Wedge","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":6,"yield_unit":"each","selling_price":null},{"k":"r16","name":"Lime Wheel","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":5,"yield_unit":"each","selling_price":null},{"k":"r17","name":"Cincau Jelly","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":1170,"yield_unit":"g","selling_price":null},{"k":"r18","name":"Chia Seed (soaked)","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":570,"yield_unit":"g","selling_price":null},{"k":"r19","name":"Coffee Base","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":1700,"yield_unit":"ml","selling_price":null},{"k":"r20","name":"Tehquila (tea-infused tequila)","dept":"bar","category":"Bar bases","is_sub":true,"yield_qty":700,"yield_unit":"ml","selling_price":null},{"k":"r21","name":"Sambal Margarita","dept":"bar","category":"Cocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":18},{"k":"r22","name":"S'rai","dept":"bar","category":"Cocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":16},{"k":"r23","name":"Nastar","dept":"bar","category":"Cocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":19},{"k":"r24","name":"Tehquila","dept":"bar","category":"Cocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":18},{"k":"r25","name":"Rice & Shine","dept":"bar","category":"Cocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":17},{"k":"r26","name":"Tamarind Cocktail","dept":"bar","category":"Cocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":18},{"k":"r27","name":"Es Teh Solo","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":6},{"k":"r28","name":"Java Tea","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":8},{"k":"r29","name":"Es Markisa","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":8},{"k":"r30","name":"Es Sirsak","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":8},{"k":"r31","name":"Soda Gembira","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":12},{"k":"r32","name":"Es Kopi Cincau","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":12},{"k":"r33","name":"Golden Hour","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":12},{"k":"r34","name":"Adem Sari","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":12},{"k":"r35","name":"Bir Pletok","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":12},{"k":"r36","name":"STMJ","dept":"bar","category":"Mocktails","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":7},{"k":"r37","name":"Sate Ayam","dept":"kitchen","category":"Starters","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":18},{"k":"r38","name":"Udang Jimbaran","dept":"kitchen","category":"Starters","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":20},{"k":"r39","name":"Tempe Mendoan","dept":"kitchen","category":"Starters","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":15},{"k":"r40","name":"Tahu Gejrot","dept":"kitchen","category":"Starters","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":14},{"k":"r41","name":"Sambal Flight","dept":"kitchen","category":"Starters","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":14},{"k":"r42","name":"Nasi Goreng","dept":"kitchen","category":"Staples","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":22},{"k":"r43","name":"Nasi Uduk","dept":"kitchen","category":"Staples","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":26},{"k":"r44","name":"Nasi Padang","dept":"kitchen","category":"Staples","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":28},{"k":"r45","name":"Nasi Campur Bali","dept":"kitchen","category":"Staples","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":30},{"k":"r46","name":"Rendang","dept":"kitchen","category":"Staples","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":32},{"k":"r47","name":"Ketoprak","dept":"kitchen","category":"Staples","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":null},{"k":"r48","name":"Bakmie Ayam","dept":"kitchen","category":"Staples","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":21},{"k":"r49","name":"Asinan Betawi","dept":"kitchen","category":"Staples","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":18},{"k":"r50","name":"Ayam Bakar","dept":"kitchen","category":"Shareables","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":28},{"k":"r51","name":"Iga Bakar","dept":"kitchen","category":"Shareables","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":null},{"k":"r52","name":"Noni Wings","dept":"kitchen","category":"Shareables","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":24},{"k":"r53","name":"Add-on: plain rice","dept":"kitchen","category":"Add-ons","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":3.5},{"k":"r54","name":"Add-on: uduk rice","dept":"kitchen","category":"Add-ons","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":5.5},{"k":"r55","name":"Add-on: acar","dept":"kitchen","category":"Add-ons","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":2.5},{"k":"r56","name":"Add-on: sambal","dept":"kitchen","category":"Add-ons","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":3},{"k":"r57","name":"Add-on: kerupuk","dept":"kitchen","category":"Add-ons","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":5},{"k":"r58","name":"Panna Cotta","dept":"kitchen","category":"Desserts","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":null},{"k":"r59","name":"Es Teler Sundae","dept":"kitchen","category":"Desserts","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":12},{"k":"r60","name":"Cendol","dept":"kitchen","category":"Desserts","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":null},{"k":"r61","name":"Molten Cake","dept":"kitchen","category":"Desserts","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":14},{"k":"r62","name":"Gulai Kambing","dept":"kitchen","category":"Not on menu","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":null},{"k":"r63","name":"Soto Betawi","dept":"kitchen","category":"Not on menu","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":null},{"k":"r64","name":"Sop Ikan","dept":"kitchen","category":"Not on menu","is_sub":false,"yield_qty":1,"yield_unit":"portion","selling_price":null}],"lines":[{"rec":"r0","ing":"water","qty":1000,"unit":"ml","sort":0},{"rec":"r0","ing":"sugar","qty":2000,"unit":"g","sort":1},{"rec":"r1","ing":"water","qty":2000,"unit":"ml","sort":0},{"rec":"r1","ing":"sugar","qty":2000,"unit":"g","sort":1},{"rec":"r1","ing":"pandan leaves","qty":20,"unit":"g","sort":2},{"rec":"r2","ing":"coconut water","qty":33.33,"unit":"oz","sort":0},{"rec":"r2","ing":"sugar","qty":1000,"unit":"g","sort":1},{"rec":"r3","ing":"cinnamon powder","qty":20,"unit":"g","sort":0},{"rec":"r3","ing":"cloves","qty":10,"unit":"g","sort":1},{"rec":"r3","ing":"vanilla extract","qty":1.67,"unit":"ml","sort":2},{"rec":"r3","ing":"water","qty":700,"unit":"ml","sort":3},{"rec":"r3","ing":"sugar","qty":650,"unit":"g","sort":4},{"rec":"r4","ing":"honey","qty":2000,"unit":"g","sort":0},{"rec":"r4","ing":"water","qty":1000,"unit":"ml","sort":1},{"rec":"r5","ing":"tea","qty":4,"unit":"each","sort":0},{"rec":"r5","ing":"water","qty":4500,"unit":"ml","sort":1},{"rec":"r6","ing":"lemon","qty":100,"unit":"each","sort":0},{"rec":"r7","ing":"lime","qty":100,"unit":"each","sort":0},{"rec":"r8","ing":"ginger","qty":170,"unit":"g","sort":0},{"rec":"r8","ing":"lemongrass","qty":160,"unit":"g","sort":1},{"rec":"r8","ing":"pandan leaves","qty":50,"unit":"g","sort":2},{"rec":"r8","ing":"lime leaves","qty":8,"unit":"g","sort":3},{"rec":"r8","ing":"cinnamon stick","qty":20,"unit":"g","sort":4},{"rec":"r8","ing":"cardamom pods","qty":3,"unit":"g","sort":5},{"rec":"r8","ing":"black pepper ground","qty":5,"unit":"g","sort":6},{"rec":"r8","ing":"nutmeg ground","qty":4,"unit":"g","sort":7},{"rec":"r8","ing":"hibiscus","qty":8,"unit":"g","sort":8},{"rec":"r8","ing":"cloves","qty":2.5,"unit":"g","sort":9},{"rec":"r8","ing":"sugar","qty":400,"unit":"g","sort":10},{"rec":"r8","ing":"water","qty":4000,"unit":"ml","sort":11},{"rec":"r8","ing":"straw","qty":1,"unit":"each","sort":12},{"rec":"r9","ing":"lime","qty":6,"unit":"each","sort":0},{"rec":"r9","ing":"citric","qty":36,"unit":"g","sort":1},{"rec":"r9","ing":"malic","qty":12,"unit":"g","sort":2},{"rec":"r9","ing":"sugar","qty":900,"unit":"g","sort":3},{"rec":"r9","ing":"cinnamon powder","qty":5,"unit":"g","sort":4},{"rec":"r9","ing":"water","qty":1200,"unit":"ml","sort":5},{"rec":"r10","ing":"yellow sugar","qty":200,"unit":"g","sort":0},{"rec":"r10","ing":"water","qty":100,"unit":"ml","sort":1},{"rec":"r10","ing":"pandan leaves","qty":20,"unit":"g","sort":2},{"rec":"r10","ing":"ginger","qty":20,"unit":"g","sort":3},{"rec":"r10","ing":"kecap manis","qty":50,"unit":"ml","sort":4},{"rec":"r11","ing":"gula aren","qty":1000,"unit":"g","sort":0},{"rec":"r11","ing":"water","qty":500,"unit":"ml","sort":1},{"rec":"r12","ing":"tamarind","qty":140,"unit":"g","sort":0},{"rec":"r12","ing":"water","qty":560,"unit":"ml","sort":1},{"rec":"r12","ing":"cinnamon powder","qty":1,"unit":"g","sort":2},{"rec":"r12","ing":"sugar","qty":500,"unit":"g","sort":3},{"rec":"r13","ing":"bacardi rum","qty":33.33,"unit":"oz","sort":0},{"rec":"r13","ing":"flor de cana rum","qty":16.67,"unit":"oz","sort":1},{"rec":"r13","sub":"r6","qty":10,"unit":"oz","sort":2},{"rec":"r13","sub":"r3","qty":16.67,"unit":"oz","sort":3},{"rec":"r13","ing":"milk","qty":15,"unit":"oz","sort":4},{"rec":"r13","ing":"pineapple juice","qty":16.67,"unit":"oz","sort":5},{"rec":"r14","ing":"dillon's gin","qty":150,"unit":"oz","sort":0},{"rec":"r14","ing":"lemongrass","qty":454,"unit":"g","sort":1},{"rec":"r15","ing":"orange","qty":1,"unit":"each","sort":0},{"rec":"r16","ing":"lime","qty":1,"unit":"each","sort":0},{"rec":"r17","ing":"cincau","qty":1,"unit":"each","sort":0},{"rec":"r17","ing":"sugar","qty":170,"unit":"g","sort":1},{"rec":"r17","ing":"water","qty":1000,"unit":"ml","sort":2},{"rec":"r18","ing":"chia seeds","qty":70,"unit":"g","sort":0},{"rec":"r18","ing":"water","qty":500,"unit":"ml","sort":1},{"rec":"r19","ing":"coffee intstant","qty":475,"unit":"g","sort":0},{"rec":"r19","ing":"water","qty":1425,"unit":"ml","sort":1},{"rec":"r20","ing":"tromba tequila","qty":25,"unit":"oz","sort":0},{"rec":"r20","ing":"tea","qty":1,"unit":"each","sort":1},{"rec":"r21","ing":"tromba tequila","qty":1.5,"unit":"oz","sort":0},{"rec":"r21","ing":"ferrand dry curacao","qty":0.5,"unit":"oz","sort":1},{"rec":"r21","sub":"r7","qty":0.75,"unit":"oz","sort":2},{"rec":"r21","ing":"agave syrup","qty":0.5,"unit":"oz","sort":3},{"rec":"r21","ing":"sambal oelek","qty":0.1,"unit":"oz","sort":4},{"rec":"r21","sub":"r16","qty":1,"unit":"each","sort":5},{"rec":"r21","ing":"tajin","qty":1,"unit":"g","sort":6},{"rec":"r22","sub":"r14","qty":2,"unit":"oz","sort":0},{"rec":"r22","sub":"r7","qty":0.75,"unit":"oz","sort":1},{"rec":"r22","sub":"r2","qty":0.75,"unit":"oz","sort":2},{"rec":"r22","ing":"dehydrated lime","qty":1,"unit":"each","sort":3},{"rec":"r23","sub":"r13","qty":3.5,"unit":"oz","sort":0},{"rec":"r23","ing":"nastar","qty":1,"unit":"each","sort":1},{"rec":"r23","ing":"king cube","qty":1,"unit":"each","sort":2},{"rec":"r24","sub":"r20","qty":1,"unit":"oz","sort":0},{"rec":"r24","ing":"campari","qty":1,"unit":"oz","sort":1},{"rec":"r24","ing":"sweet vermouth dolin","qty":1,"unit":"oz","sort":2},{"rec":"r24","ing":"king cube","qty":1,"unit":"each","sort":3},{"rec":"r24","sub":"r15","qty":1,"unit":"each","sort":4},{"rec":"r25","ing":"bearface whisky","qty":1.5,"unit":"oz","sort":0},{"rec":"r25","ing":"benedictine","qty":0.5,"unit":"oz","sort":1},{"rec":"r25","sub":"r10","qty":0.75,"unit":"oz","sort":2},{"rec":"r25","sub":"r6","qty":0.75,"unit":"oz","sort":3},{"rec":"r25","ing":"egg white","qty":1,"unit":"oz","sort":4},{"rec":"r25","ing":"angostura bitter","qty":1,"unit":"ml","sort":5},{"rec":"r26","ing":"dillon's vodka","qty":1,"unit":"oz","sort":0},{"rec":"r26","ing":"mionetto sparkling wine","qty":4,"unit":"oz","sort":1},{"rec":"r26","sub":"r12","qty":1.25,"unit":"oz","sort":2},{"rec":"r26","ing":"cinnamon stick","qty":1,"unit":"g","sort":3},{"rec":"r26","ing":"straw","qty":1,"unit":"each","sort":4},{"rec":"r27","sub":"r5","qty":3,"unit":"oz","sort":0},{"rec":"r27","sub":"r0","qty":1,"unit":"oz","sort":1},{"rec":"r27","ing":"water","qty":4,"unit":"oz","sort":2},{"rec":"r27","ing":"straw","qty":1,"unit":"each","sort":3},{"rec":"r28","sub":"r5","qty":3,"unit":"oz","sort":0},{"rec":"r28","sub":"r1","qty":1,"unit":"oz","sort":1},{"rec":"r28","ing":"water","qty":4,"unit":"oz","sort":2},{"rec":"r28","sub":"r18","qty":20,"unit":"g","sort":3},{"rec":"r28","ing":"nata de coco","qty":5,"unit":"g","sort":4},{"rec":"r28","ing":"straw","qty":1,"unit":"each","sort":5},{"rec":"r29","ing":"passionfruit juice","qty":6,"unit":"oz","sort":0},{"rec":"r29","sub":"r0","qty":0.5,"unit":"oz","sort":1},{"rec":"r29","sub":"r6","qty":0.75,"unit":"oz","sort":2},{"rec":"r29","ing":"straw","qty":1,"unit":"each","sort":3},{"rec":"r30","ing":"soursop juice","qty":6,"unit":"oz","sort":0},{"rec":"r30","sub":"r0","qty":0.5,"unit":"oz","sort":1},{"rec":"r30","sub":"r6","qty":0.75,"unit":"oz","sort":2},{"rec":"r30","ing":"straw","qty":1,"unit":"each","sort":3},{"rec":"r31","ing":"condensed milk","qty":1,"unit":"oz","sort":0},{"rec":"r31","ing":"cocopandan marjan syrup","qty":0.5,"unit":"oz","sort":1},{"rec":"r31","ing":"club soda","qty":6,"unit":"oz","sort":2},{"rec":"r31","ing":"straw","qty":1,"unit":"each","sort":3},{"rec":"r31","ing":"cherry","qty":9,"unit":"g","sort":4},{"rec":"r32","ing":"milk","qty":4,"unit":"oz","sort":0},{"rec":"r32","sub":"r19","qty":0.33,"unit":"oz","sort":1},{"rec":"r32","sub":"r11","qty":0.75,"unit":"oz","sort":2},{"rec":"r32","sub":"r17","qty":30,"unit":"g","sort":3},{"rec":"r32","ing":"straw","qty":1,"unit":"each","sort":4},{"rec":"r33","sub":"r1","qty":0.75,"unit":"oz","sort":0},{"rec":"r33","sub":"r7","qty":0.75,"unit":"oz","sort":1},{"rec":"r33","ing":"passionfruit juice","qty":4,"unit":"oz","sort":2},{"rec":"r33","ing":"guava juice","qty":2,"unit":"oz","sort":3},{"rec":"r33","ing":"straw","qty":1,"unit":"each","sort":4},{"rec":"r33","ing":"pandan extract","qty":1,"unit":"ml","sort":5},{"rec":"r33","sub":"r16","qty":1,"unit":"each","sort":6},{"rec":"r34","sub":"r9","qty":1.5,"unit":"oz","sort":0},{"rec":"r34","ing":"club soda","qty":4,"unit":"oz","sort":1},{"rec":"r34","ing":"straw","qty":1,"unit":"each","sort":2},{"rec":"r34","ing":"dehydrated lime","qty":1,"unit":"each","sort":3},{"rec":"r35","sub":"r8","qty":8,"unit":"oz","sort":0},{"rec":"r35","ing":"straw","qty":1,"unit":"each","sort":1},{"rec":"r35","ing":"sugar","qty":1,"unit":"g","sort":2},{"rec":"r36","ing":"milk","qty":4,"unit":"oz","sort":0},{"rec":"r36","ing":"ginger powder","qty":2.3,"unit":"g","sort":1},{"rec":"r36","sub":"r4","qty":1.5,"unit":"oz","sort":2},{"rec":"r36","ing":"egg yolk","qty":1,"unit":"g","sort":3},{"rec":"r37","label":"Chicken thigh","note":"$53.50 / 5 kg · 96 skewers · 35 g/skewer · 4 pcs/portion","manual_cost":2.23,"qty":1,"unit":"each","sort":0},{"rec":"r37","label":"Marination","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":1},{"rec":"r37","label":"Peanut sauce","note":"Batch $20.02 → ~10 portions/bowl","manual_cost":0.92,"qty":1,"unit":"each","sort":2},{"rec":"r37","label":"Skewers","note":"$40.29 / 100 pc × 48 packs · 4 pcs","manual_cost":0.01,"qty":1,"unit":"each","sort":3},{"rec":"r37","label":"Acar","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":4},{"rec":"r37","label":"Fried onion & kecap manis glaze","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":5},{"rec":"r38","label":"Shrimp","note":"$30.58 / 1.13 kg · 18 skewers · 3 pcs/portion","manual_cost":5.09,"qty":1,"unit":"each","sort":0},{"rec":"r38","label":"Skewers","note":"$42.98 / 100 pc × 48 packs · 3 pcs","manual_cost":0.02,"qty":1,"unit":"each","sort":1},{"rec":"r38","label":"Garnish","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":2},{"rec":"r38","label":"Jimbaran sauce","note":"Batch $32.04 / 6 L · ~50 portions/L","manual_cost":0.1,"qty":1,"unit":"each","sort":3},{"rec":"r39","label":"Tempe","note":"$10.92 · 3 portions","manual_cost":3.64,"qty":1,"unit":"each","sort":0},{"rec":"r39","label":"Tempe sauce","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":1},{"rec":"r39","label":"Garnish","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":2},{"rec":"r40","label":"Tahu","note":"$25 / bag · 14 portions","manual_cost":1.78,"qty":1,"unit":"each","sort":0},{"rec":"r40","label":"Tahu sauce","note":"Batch $43.89 / 78 L · ~5 portions/L","manual_cost":0.11,"qty":1,"unit":"each","sort":1},{"rec":"r40","label":"Garnish","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":2},{"rec":"r40","label":"Skewers","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":3},{"rec":"r41","label":"Shrimp crackers","note":"$12 / bag · 13 portions","manual_cost":0.92,"qty":1,"unit":"each","sort":0},{"rec":"r41","label":"3 sambals","note":"2 tbsp (30 ml) each","manual_cost":0.03,"qty":1,"unit":"each","sort":1},{"rec":"r42","label":"Rice (nasi)","note":"$20 / bag · 3 cookings · 23 portions/cooking","manual_cost":0.51,"qty":1,"unit":"each","sort":0},{"rec":"r42","label":"NG chicken","note":"$54 / 5 kg → 8 L · 15 portions/L","manual_cost":0.45,"qty":1,"unit":"each","sort":1},{"rec":"r42","label":"ST","note":"2 tbsp (15 ml)","manual_cost":0.02,"qty":1,"unit":"each","sort":2},{"rec":"r42","label":"Seasoning","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":3},{"rec":"r42","label":"Condiment (acar, garlic chips)","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":4},{"rec":"r42","label":"Garnish","note":"","manual_cost":0.03,"qty":1,"unit":"each","sort":5},{"rec":"r42","label":"Garnish","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":6},{"rec":"r43","label":"Chicken thighs","note":"$110.22 / 60 pcs · 60 portions","manual_cost":1.83,"qty":1,"unit":"each","sort":0},{"rec":"r43","label":"Marination","note":"Batch $12.32 / 60 portions","manual_cost":0.21,"qty":1,"unit":"each","sort":1},{"rec":"r43","label":"Uduk rice","note":"","manual_cost":1.51,"qty":1,"unit":"each","sort":2},{"rec":"r43","label":"Condiment","note":"Anchovies, peanut, crackers, serundeng oil, egg ribbons, cucumber","manual_cost":3.64,"qty":1,"unit":"each","sort":3},{"rec":"r43","label":"Garnish","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":4},{"rec":"r44","label":"Chicken thighs","note":"$110.22 / 60 pcs","manual_cost":1.83,"qty":1,"unit":"each","sort":0},{"rec":"r44","label":"Seasoning","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":1},{"rec":"r44","label":"Aromatic","note":"","manual_cost":0.03,"qty":1,"unit":"each","sort":2},{"rec":"r44","label":"Coconut milk","note":"$2.20 / 400 ml · 800 ml","manual_cost":4.4,"qty":1,"unit":"each","sort":3},{"rec":"r44","label":"Coconut water","note":"$3.25 / L · $16.25 / 60 pcs","manual_cost":0.27,"qty":1,"unit":"each","sort":4},{"rec":"r44","label":"Rice","note":"","manual_cost":0.51,"qty":1,"unit":"each","sort":5},{"rec":"r44","label":"Condiment","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":6},{"rec":"r44","label":"Sambal ijo","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":7},{"rec":"r44","label":"Gulai kale","note":"Batch $50.91 / 30 L · 15 portions/L","manual_cost":0.11,"qty":1,"unit":"each","sort":8},{"rec":"r44","label":"Ayam pop sauce","note":"Batch $18.42 / 30 L · 20 portions/L","manual_cost":0.03,"qty":1,"unit":"each","sort":9},{"rec":"r45","label":"Ayam sisit (chicken breast)","note":"$104.20 / 10 kg · 10 portions/L","manual_cost":0.86,"qty":1,"unit":"each","sort":0},{"rec":"r45","label":"Sate lilit","note":"Batch $62.02 / 270 pcs","manual_cost":0.22,"qty":1,"unit":"each","sort":1},{"rec":"r45","label":"Urap","note":"","manual_cost":1.68,"qty":1,"unit":"each","sort":2},{"rec":"r45","label":"Garnish","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":3},{"rec":"r45","label":"Rice","note":"","manual_cost":0.51,"qty":1,"unit":"each","sort":4},{"rec":"r45","label":"Sambal embe","note":"Batch $16.76 / 20 L · 15 portions/L","manual_cost":0.05,"qty":1,"unit":"each","sort":5},{"rec":"r46","label":"Beef shank","note":"$445.20 / 50 lb · 75 portions","manual_cost":1.97,"qty":1,"unit":"each","sort":0},{"rec":"r46","label":"Coconut milk","note":"$4.24/L · 3.4 L/cooking · $14.92 / 75 portions","manual_cost":0.2,"qty":1,"unit":"each","sort":1},{"rec":"r46","label":"Aromatic & seasoning","note":"$7 / 75 portions","manual_cost":0.09,"qty":1,"unit":"each","sort":2},{"rec":"r46","label":"Bumbu rendang Indo","note":"$13 / 75 portions","manual_cost":0.17,"qty":1,"unit":"each","sort":3},{"rec":"r46","label":"Brown sugar","note":"$5 / 5 kg · 0.5 bag — sheet line, likely per batch not per portion","manual_cost":2.5,"qty":1,"unit":"each","sort":4},{"rec":"r46","label":"Royco","note":"1.5 pack","manual_cost":0.08,"qty":1,"unit":"each","sort":5},{"rec":"r46","label":"Rice","note":"","manual_cost":0.51,"qty":1,"unit":"each","sort":6},{"rec":"r46","label":"Sambal ijo","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":7},{"rec":"r46","label":"Condiment","note":"Boiled egg, anchovies, peanut, crackers, cucumber, balado","manual_cost":2.1,"qty":1,"unit":"each","sort":8},{"rec":"r46","label":"Garnish","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":9},{"rec":"r47","label":"Vermicelli","note":"6 portions","manual_cost":null,"qty":1,"unit":"each","sort":0},{"rec":"r47","label":"Rice cake","note":"","manual_cost":null,"qty":1,"unit":"each","sort":1},{"rec":"r47","label":"Tofu","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":2},{"rec":"r47","label":"Peanut sauce","note":"","manual_cost":null,"qty":1,"unit":"each","sort":3},{"rec":"r47","label":"Bean sprouts","note":"$3 · 30 portions","manual_cost":0.01,"qty":1,"unit":"each","sort":4},{"rec":"r47","label":"Garnish","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":5},{"rec":"r48","label":"Noodles","note":"$210 / 300 portions","manual_cost":0.7,"qty":1,"unit":"each","sort":0},{"rec":"r48","label":"Chicken topping","note":"Batch $183.85 / 13 L · 17 portions/L","manual_cost":0.83,"qty":1,"unit":"each","sort":1},{"rec":"r48","label":"Sambal, garnish, wonton chips","note":"","manual_cost":1.5,"qty":1,"unit":"each","sort":2},{"rec":"r49","label":"Mixed vegetables","note":"","manual_cost":1.5,"qty":1,"unit":"each","sort":0},{"rec":"r49","label":"Tofu","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":1},{"rec":"r49","label":"Asinan sauce","note":"Batch $32.98 / 30 L · 10 portions/L","manual_cost":0.1,"qty":1,"unit":"each","sort":2},{"rec":"r49","label":"Kerupuk kuning","note":"1 pc","manual_cost":0.08,"qty":1,"unit":"each","sort":3},{"rec":"r50","label":"Chicken thighs","note":"$110.22 / 60 pcs · 30 portions","manual_cost":3.67,"qty":1,"unit":"each","sort":0},{"rec":"r50","label":"Marination","note":"Batch $8.78 / 30 portions","manual_cost":0.29,"qty":1,"unit":"each","sort":1},{"rec":"r50","label":"Garnish (½ romaine + ST)","note":"","manual_cost":0.57,"qty":1,"unit":"each","sort":2},{"rec":"r51","label":"Ribs","note":"$307.86 / 10 packs · 2 portions/pack","manual_cost":13.19,"qty":1,"unit":"each","sort":0},{"rec":"r51","label":"Seasoning","note":"","manual_cost":0.03,"qty":1,"unit":"each","sort":1},{"rec":"r51","label":"ST glaze","note":"Cost not in sheet","manual_cost":null,"qty":1,"unit":"each","sort":2},{"rec":"r51","label":"Garnish (½ romaine + ST)","note":"","manual_cost":0.57,"qty":1,"unit":"each","sort":3},{"rec":"r52","label":"Frozen wings","note":"$34.08 · 5 portions","manual_cost":6.81,"qty":1,"unit":"each","sort":0},{"rec":"r52","label":"Wings sauce","note":"Batch $6.85 / 2 L · 10 portions/L","manual_cost":0.69,"qty":1,"unit":"each","sort":1},{"rec":"r52","label":"Garnish","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":2},{"rec":"r52","label":"Seasoning sprinkle","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":3},{"rec":"r53","label":"Rice","note":"$20 / bag · 3 cookings · 23 portions/cooking","manual_cost":0.51,"qty":1,"unit":"each","sort":0},{"rec":"r54","label":"Uduk rice","note":"Plain rice + uduk seasoning","manual_cost":1.51,"qty":1,"unit":"each","sort":0},{"rec":"r55","label":"Acar","note":"Batch $110.86 / 40 L","manual_cost":0.1,"qty":1,"unit":"each","sort":0},{"rec":"r56","label":"Sambal","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":0},{"rec":"r57","label":"Kerupuk","note":"","manual_cost":0.92,"qty":1,"unit":"each","sort":0},{"rec":"r58","label":"Gelatin","note":"$83.39 / 500 sheets · 4 sheets","manual_cost":0.66,"qty":1,"unit":"each","sort":0},{"rec":"r58","label":"Coconut milk","note":"$2.20 / 400 g","manual_cost":2.2,"qty":1,"unit":"each","sort":1},{"rec":"r58","label":"Heavy cream 35%","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":2},{"rec":"r58","label":"Sugar","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":3},{"rec":"r58","label":"Salt","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":4},{"rec":"r58","label":"Toasted coconut","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":5},{"rec":"r58","label":"Gula aren sauce","note":"Cost not in sheet","manual_cost":null,"qty":1,"unit":"each","sort":6},{"rec":"r59","label":"Vanilla ice cream","note":"$19.29 / pack · 45 portions","manual_cost":0.42,"qty":1,"unit":"each","sort":0},{"rec":"r59","label":"Pandan custard","note":"","manual_cost":0.06,"qty":1,"unit":"each","sort":1},{"rec":"r59","label":"Toasted coconut","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":2},{"rec":"r60","label":"Rice flour","note":"","manual_cost":null,"qty":1,"unit":"each","sort":0},{"rec":"r60","label":"Tapioca starch","note":"","manual_cost":null,"qty":1,"unit":"each","sort":1},{"rec":"r60","label":"Agar-agar","note":"","manual_cost":null,"qty":1,"unit":"each","sort":2},{"rec":"r60","label":"Sugar","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":3},{"rec":"r60","label":"Salt","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":4},{"rec":"r61","label":"Molten chocolate (frozen)","note":"$123.23 / 36 pcs","manual_cost":3.42,"qty":1,"unit":"each","sort":0},{"rec":"r61","label":"Nesquik chocolate syrup","note":"1 oz / service","manual_cost":0.39,"qty":1,"unit":"each","sort":1},{"rec":"r61","label":"Banana chips","note":"$8.99 / pack · 12 portions","manual_cost":0.74,"qty":1,"unit":"each","sort":2},{"rec":"r61","label":"Vanilla ice cream","note":"$19.29 / pack · 45 portions","manual_cost":0.42,"qty":1,"unit":"each","sort":3},{"rec":"r61","label":"Garnish","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":4},{"rec":"r62","label":"Lamb","note":"$273.60 / 32 pcs · 32 portions","manual_cost":8.55,"qty":1,"unit":"each","sort":0},{"rec":"r62","label":"Aromatic","note":"","manual_cost":0.06,"qty":1,"unit":"each","sort":1},{"rec":"r62","label":"Beef Campbell","note":"","manual_cost":0.06,"qty":1,"unit":"each","sort":2},{"rec":"r62","label":"Seasoning","note":"","manual_cost":0.5,"qty":1,"unit":"each","sort":3},{"rec":"r62","label":"Gulai broth","note":"","manual_cost":0.02,"qty":1,"unit":"each","sort":4},{"rec":"r63","label":"Beef shank","note":"$381.40 / 26 kg · 94 portions","manual_cost":4.05,"qty":1,"unit":"each","sort":0},{"rec":"r63","label":"Aromatic","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":1},{"rec":"r63","label":"Seasoning","note":"","manual_cost":0.01,"qty":1,"unit":"each","sort":2},{"rec":"r63","label":"Condiments","note":"Tomato, potato, green onion, fried onion, lime, emping, acar","manual_cost":2.16,"qty":1,"unit":"each","sort":3},{"rec":"r63","label":"Soto broth","note":"","manual_cost":0.14,"qty":1,"unit":"each","sort":4},{"rec":"r64","label":"Fish ball","note":"$6 / 28 pcs","manual_cost":0.21,"qty":1,"unit":"each","sort":0},{"rec":"r64","label":"Sole fish","note":"$17.98 · 8 portions","manual_cost":2.24,"qty":1,"unit":"each","sort":1},{"rec":"r64","label":"Fish broth","note":"","manual_cost":1.5,"qty":1,"unit":"each","sort":2},{"rec":"r64","label":"Condiment","note":"Lettuce, chili, Maggi, garlic chips, fried onion","manual_cost":1.68,"qty":1,"unit":"each","sort":3}]}</script>
+<script>
+{
+/* ---------- basics ---------- */
+const CFG = window.FOODCOST_CONFIG || {};
+const WANT_LIVE = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c==='x'?r:(r&3|8)).toString(16); }));
+const localDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today = () => localDate(new Date());
+const daysAgo = n => { const x = new Date(); x.setDate(x.getDate()-n); return localDate(x); };
+const store = { get(k,d){ try{ const v = localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch{ return d; } }, set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} } };
+const fmtDate = s => { if(!s) return '—'; const [y,m,d] = s.slice(0,10).split('-').map(Number); return new Date(y,m-1,d).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}); };
+const ico = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 8h6M9 12h5"/></svg>',
+  basket:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18l-2 11H5z"/><path d="M8 9l4-6 4 6M9 13v4M15 13v4"/></svg>',
+  truck:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h12v10H2zM14 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>',
+  receipt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  glass:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14l-7 8zM12 12v8M8 20h8"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+};
+
+/* ---------- units ---------- */
+const UNITS = { g:{t:'w',f:1}, kg:{t:'w',f:1000}, 'oz wt':{t:'w',f:28.3495}, lb:{t:'w',f:453.592},
+  ml:{t:'v',f:1}, l:{t:'v',f:1000}, oz:{t:'v',f:30}, tsp:{t:'v',f:4.929}, tbsp:{t:'v',f:14.787}, cup:{t:'v',f:236.59}, 'fl oz':{t:'v',f:29.574}, gal:{t:'v',f:3785.41},
+  each:{t:'c',f:1}, dozen:{t:'c',f:12}, portion:{t:'p',f:1} };
+const BASE = {w:'g', v:'ml', c:'each', p:'portion'};
+const KIND = {w:'Weight (g, kg, lb)', v:'Volume (ml, L)', c:'Count (pieces)'};
+const unitsFor = (...types) => Object.keys(UNITS).filter(u => types.includes(UNITS[u].t));
+const opts = (list, sel) => list.map(u => `<option ${u===sel?'selected':''}>${esc(u)}</option>`).join('');
+const altOf = i => (i.alt_qty > 0 && UNITS[i.alt_unit]) ? {qty:+i.alt_qty, unit:i.alt_unit} : null;
+const ingUnits = i => { const a = altOf(i); return unitsFor(i.base_type, ...(a ? [UNITS[a.unit].t] : [])); };
+function toBase(qty, unit, type, alt){
+  const u = UNITS[unit]; if(!u || !isFinite(qty)) return NaN;
+  if(u.t === type) return qty*u.f;
+  if(alt && UNITS[alt.unit].t === u.t) return qty*u.f / (alt.qty*UNITS[alt.unit].f);
+  return NaN;
+}
+
+/* ---------- formatting ---------- */
+const money = n => { if(n==null || !isFinite(n)) return '—'; const a = Math.abs(n); const d = a===0?2 : a<0.1?4 : a<1?3 : 2; return (n<0?'−':'')+'$'+a.toFixed(d); };
+const money2 = n => isFinite(n) ? '$'+n.toFixed(2) : '—';
+const pct = n => isFinite(n) ? (n*100).toFixed(1)+'%' : '—';
+const nv = v => (v==null || v==='') ? '' : String(+(+v).toFixed(4));
+const unitCost = (perBase, t) => !isFinite(perBase) ? '—' : t==='w' ? money(perBase*1000)+'/kg' : t==='v' ? money(perBase*1000)+'/L' : money(perBase)+'/'+(t==='c'?'pc':BASE[t]);
+
+/* ---------- data ---------- */
+const TABLES = ['restaurants','suppliers','ingredients','purchases','recipes','recipe_lines'];
+let S = Object.fromEntries(TABLES.map(t => [t, []]));
+let B = null, USER = null, LIVE = false, RID = null;
+const byId = (t, id) => id ? S[t].find(r => r.id === id) : null;
+const mine = t => S[t].filter(r => r.restaurant_id === RID);
+const UI = store.get('foodcost-ui-v2', {rest:null, rfilter:'all'});
+const saveUI = () => store.set('foodcost-ui-v2', UI);
+
+const Demo = {
+  key: 'foodcost-demo-v3',
+  async load(){ return store.get(this.key, null) || seed(); },
+  persist(){ store.set(this.key, S); },
+  async save(){ this.persist(); }, async remove(){ this.persist(); }
+};
+const Live = {
+  sb: null,
+  async load(){
+    const out = {};
+    for(const t of TABLES){
+      let all = [], from = 0;
+      for(;;){ const {data, error} = await this.sb.from(t).select('*').range(from, from+999); if(error) throw error; all = all.concat(data); if(data.length < 1000) break; from += 1000; }
+      out[t] = all;
+    }
+    return out;
+  },
+  async save(t, row){
+    if(t === 'restaurants'){ const {error} = await this.sb.from(t).update({target_pct: row.target_pct, bar_target_pct: row.bar_target_pct}).eq('id', row.id); if(error) throw error; return; }
+    const {data, error} = await this.sb.from(t).upsert(row).select().single(); if(error) throw error; Object.assign(row, data); },
+  async remove(t, id){ const {error} = await this.sb.from(t).delete().eq('id', id); if(error) throw error; },
+  async bulk(t, rows){ for(let i = 0; i < rows.length; i += 200){ const {error} = await this.sb.from(t).insert(rows.slice(i, i+200)); if(error) throw error; } }
+};
+Demo.bulk = async () => Demo.persist();
+const DEPTS = {kitchen:'Kitchen', bar:'Bar'};
+const deptOf = r => r.dept === 'bar' ? 'bar' : 'kitchen';
+async function put(t, row, quiet){
+  if(t !== 'restaurants' && !row.restaurant_id) row.restaurant_id = RID;
+  row.updated_at = new Date().toISOString(); row.updated_by = USER;
+  if(!S[t].includes(row)) S[t].push(row);
+  try{ await B.save(t, row); if(!quiet) toast('Saved'); }catch(e){ toast('Could not save: '+e.message, true); }
+}
+async function del(t, id){
+  S[t] = S[t].filter(r => r.id !== id);
+  if(t==='recipes') S.recipe_lines = S.recipe_lines.filter(l => l.recipe_id !== id);
+  if(t==='ingredients') S.purchases = S.purchases.filter(p => p.ingredient_id !== id);
+  try{ await B.remove(t, id); if(!LIVE) Demo.persist(); toast('Deleted'); }catch(e){ toast('Could not delete: '+e.message, true); }
+}
+
+/* ---------- cost engine ---------- */
+const memo = new Map();
+const sortP = (a,b) => (b.date||'').localeCompare(a.date||'') || (b.created_at||'').localeCompare(a.created_at||'');
+function purchaseCost(p, ing){ const base = toBase(+p.qty*(+p.size||1), p.unit, ing.base_type, altOf(ing)); return base > 0 ? +p.price/base : NaN; }
+function priceInfo(ing){
+  const k = 'p'+ing.id; if(memo.has(k)) return memo.get(k);
+  const all = S.purchases.filter(p => p.ingredient_id === ing.id).sort(sortP);
+  let pool = ing.preferred_supplier_id ? all.filter(p => p.supplier_id === ing.preferred_supplier_id) : all, fallback = false;
+  if(!pool.length && all.length){ pool = all; fallback = !!ing.preferred_supplier_id; }
+  const cur = pool[0], prev = pool[1];
+  const raw = cur ? purchaseCost(cur, ing) : NaN, prevRaw = prev ? purchaseCost(prev, ing) : NaN;
+  const y = Math.min(Math.max(+ing.yield_pct || 100, 1), 100) / 100;
+  const r = {all, cur, prev, raw, prevRaw, eff: raw/y, change: (prev && prevRaw > 0) ? (raw-prevRaw)/prevRaw : null, fallback};
+  memo.set(k, r); return r;
+}
+const linesOf = id => S.recipe_lines.filter(l => l.recipe_id === id).sort((a,b) => (a.sort||0)-(b.sort||0));
+function lineCost(l, stack){
+  if(!l.ingredient_id && !l.sub_recipe_id){
+    const c = (l.manual_cost == null || l.manual_cost === '') ? NaN : +l.manual_cost, name = l.label || 'Fixed cost';
+    return isFinite(c) ? {name, fixed: true, cost: c} : {name, fixed: true, cost: 0, soft: true, issue: `${name}: no cost entered (counted as $0)`};
+  }
+  if(l.ingredient_id){
+    const ing = byId('ingredients', l.ingredient_id);
+    if(!ing) return {cost:NaN, name:'(deleted ingredient)', issue:'A line points to a deleted ingredient'};
+    const pi = priceInfo(ing), q = toBase(+l.qty, l.unit, ing.base_type, altOf(ing));
+    const base = {name: ing.name, ing, pi, type: ing.base_type, unitCost: pi.eff};
+    if(isNaN(q)) return {...base, cost:NaN, issue:`${ing.name}: can't convert ${l.unit} — add a conversion on the ingredient`};
+    if(!isFinite(pi.eff)) return {...base, cost:0, soft:true, issue:`${ing.name}: no price yet (counted as $0)`};
+    return {...base, cost: q*pi.eff};
+  }
+  const sr = byId('recipes', l.sub_recipe_id);
+  if(!sr) return {cost:NaN, name:'(deleted sub-recipe)', issue:'A line points to a deleted sub-recipe'};
+  if(stack.includes(sr.id)) return {cost:NaN, name:sr.name, sub:sr, issue:`${sr.name} is used inside itself`};
+  const c = recipeCost(sr, stack), yu = UNITS[sr.yield_unit] || UNITS.portion, u = UNITS[l.unit];
+  const perBase = c.per / yu.f, base = {name: sr.name, sub: sr, type: yu.t, unitCost: perBase};
+  if(!u || u.t !== yu.t) return {...base, cost:NaN, issue:`${sr.name}: use ${unitsFor(yu.t).join('/')}`};
+  if(!c.complete) return {...base, cost:NaN, issue:`${sr.name}: has a problem — open it to fix`};
+  return {...base, cost: +l.qty*u.f*perBase, ...(c.partial ? {soft:true, issue:`${sr.name}: some prices missing (counted as $0)`} : {})};
+}
+function recipeCost(r, stack = []){
+  if(memo.has(r.id)) return memo.get(r.id);
+  const rows = linesOf(r.id).map(l => ({l, ...lineCost(l, [...stack, r.id])}));
+  const batch = rows.reduce((a, x) => a + (isFinite(x.cost) ? x.cost : 0), 0);
+  const issues = rows.filter(x => x.issue).map(x => x.issue);
+  const hard = rows.some(x => x.issue && !x.soft), partial = rows.some(x => x.soft);
+  const res = {rows, batch, per: batch / (+r.yield_qty || 1), issues, partial, complete: !hard && rows.length > 0};
+  memo.set(r.id, res); return res;
+}
+const restTarget = (dept = 'kitchen') => { const R = byId('restaurants', RID), t = +(dept === 'bar' ? R?.bar_target_pct : R?.target_pct); return t > 0 ? t : dept === 'bar' ? 22 : 30; };
+function metrics(r){
+  const c = recipeCost(r), target = (r.target_pct != null && r.target_pct !== '' && +r.target_pct > 0) ? +r.target_pct : restTarget(deptOf(r));
+  const price = +r.selling_price || 0, fc = price && c.complete ? c.per/price : NaN, suggested = c.per/(target/100);
+  const tone = !isFinite(fc) ? '' : fc*100 > target ? 'bad' : fc*100 > target - 3 ? 'warn' : 'ok';
+  return {...c, target, price, fc, suggested, rounded: Math.ceil(suggested*4)/4, over: tone === 'bad', tone};
+}
+function uses(r, ingId, d = 0){ return d < 6 && linesOf(r.id).some(l => l.ingredient_id === ingId || (l.sub_recipe_id && byId('recipes', l.sub_recipe_id) && uses(byId('recipes', l.sub_recipe_id), ingId, d+1))); }
+const usedIn = ingId => mine('recipes').filter(r => uses(r, ingId));
+const subUsedIn = id => mine('recipes').filter(r => linesOf(r.id).some(l => l.sub_recipe_id === id));
+function subUsedInDeep(targetId, subId, d = 0){ return d < 6 && linesOf(subId).some(l => l.sub_recipe_id === targetId || (l.sub_recipe_id && subUsedInDeep(targetId, l.sub_recipe_id, d+1))); }
+const byName = (a,b) => (a.name||'').localeCompare(b.name||'');
+const supName = id => byId('suppliers', id)?.name || (id ? 'Deleted supplier' : '—');
+const meter = (fc, target, max, tone) => `<div class="meter"><i class="${tone==='bad'?'over':tone==='warn'?'warn':''}" style="width:${isFinite(fc) ? Math.min(100, fc*100/max*100) : 0}%"></i><b style="left:${target/max*100}%"></b></div>`;
+const statusPill = m => m.partial && m.complete ? `<span class="pill warn">Missing ${m.issues.length} price${m.issues.length===1?'':'s'}</span>` : !isFinite(m.fc) ? `<span class="pill">${m.rows.length ? (m.complete ? 'No price set' : 'Needs fixing') : 'No ingredients'}</span>`
+  : m.over ? `<span class="pill bad">Over by ${(m.fc*100 - m.target).toFixed(1)} pts</span>` : m.tone === 'warn' ? `<span class="pill warn">Close to target</span>` : `<span class="pill ok">On target</span>`;
+
+/* ---------- UI helpers ---------- */
+let tt;
+function toast(msg, err){ const t = $('#toast'); t.textContent = msg; t.className = 'on'+(err?' err':''); clearTimeout(tt); tt = setTimeout(() => t.className = '', err ? 5000 : 1400); }
+const dlg = $('#dlg');
+const dhead = t => `<div class="dh"><h2>${t}</h2><button type="button" class="icon" data-act="close" aria-label="Close">${ico.x}</button></div>`;
+function openDlg(html, onSubmit, onInput){
+  dlg.innerHTML = html; dlg.showModal();
+  const f = dlg.querySelector('form');
+  f.addEventListener('submit', async e => { e.preventDefault(); const ok = await onSubmit(new FormData(f), f); if(ok !== false) dlg.close(); });
+  if(onInput){ f.addEventListener('input', () => onInput(f)); f.addEventListener('change', () => onInput(f)); onInput(f); }
+  f.querySelector('input:not([type=hidden]):not([type=checkbox]),select')?.focus();
+}
+function confirmBox(msg, label = 'Delete'){
+  return new Promise(res => {
+    openDlg(`<form>${dhead('Are you sure?')}<p style="margin:0">${esc(msg)}</p><div class="row"><span class="sp"></span><button type="button" data-act="close">Cancel</button><button class="pri">${esc(label)}</button></div></form>`, () => { res(true); });
+    dlg.addEventListener('close', () => res(false), {once:true});
+  });
+}
+const fld = (t, row, f, extra = '') => `id="${t}-${f}-${row.id}" data-t="${t}" data-id="${row.id}" data-f="${f}" ${extra}`;
+const searchBox = ph => `<div class="search">${ico.search}<input type="search" id="q" placeholder="${ph}" value="${esc(UI.q||'')}" aria-label="${ph}"></div>`;
+
+/* ---------- views ---------- */
+function vOverview(){
+  const R = byId('restaurants', RID);
+  if(!mine('ingredients').length && !mine('recipes').length) return vEmptyRestaurant(R);
+  const dishes = mine('recipes').filter(r => !r.is_sub).map(r => ({r, m: metrics(r)}));
+  const priced = dishes.filter(x => isFinite(x.m.fc)).sort((a,b) => b.m.fc - a.m.fc);
+  const over = priced.filter(x => x.m.over);
+  const avgOf = d => { const p = priced.filter(x => deptOf(x.r) === d); return p.length ? p.reduce((a,x) => a + x.m.fc, 0)/p.length : NaN; };
+  const missing = dishes.filter(x => (!isFinite(x.m.fc) || x.m.partial) && x.r.category !== 'Not on menu');
+  const cutoff = daysAgo(60);
+  const rises = mine('ingredients').map(i => ({i, pi: priceInfo(i)})).filter(x => x.pi.change > 0.02 && x.pi.cur.date >= cutoff)
+    .map(x => ({...x, hit: dishes.filter(d => uses(d.r, x.i.id))})).sort((a,b) => b.hit.length - a.hit.length || b.pi.change - a.pi.change);
+  const dp = r => `<span class="pill">${DEPTS[deptOf(r)]}</span>`;
+  const alerts = [
+    ...over.map(x => `<li><a href="#recipe-${x.r.id}"><span class="row"><span class="pill bad">Over target</span>${dp(x.r)}<b>${esc(x.r.name)}</b></span><span class="sm mute">Cost ${pct(x.m.fc)} vs ${x.m.target}% target. Suggested price ${money2(x.m.rounded)} (now ${money2(x.m.price)}).</span></a></li>`),
+    ...rises.map(x => `<li><a href="#ingredient-${x.i.id}"><span class="row"><span class="pill warn">Price up ${(x.pi.change*100).toFixed(0)}%</span><b>${esc(x.i.name)}</b></span><span class="sm mute">${unitCost(x.pi.prevRaw, x.i.base_type)} → ${unitCost(x.pi.raw, x.i.base_type)} from ${esc(supName(x.pi.cur.supplier_id))}, ${fmtDate(x.pi.cur.date)}.${x.hit.length ? ' Affects '+x.hit.map(d => esc(d.r.name)).join(', ')+'.' : ''}</span></a></li>`),
+    ...missing.map(x => `<li><a href="#recipe-${x.r.id}"><span class="row"><span class="pill">Incomplete</span>${dp(x.r)}<b>${esc(x.r.name)}</b></span><span class="sm mute">${esc(!x.m.rows.length ? 'No ingredients yet' : x.m.issues[0] || 'No selling price set')}</span></a></li>`)
+  ];
+  const max = Math.max(60, ...priced.map(x => x.m.fc*110));
+  const tgt = (f, lab) => `<div class="card kpi"><label class="k" for="restaurants-${f}-${R.id}">${lab}</label><div class="row" style="flex-wrap:nowrap;gap:6px"><input type="number" min="1" max="100" step="0.5" value="${esc(R[f] ?? '')}" placeholder="${f === 'bar_target_pct' ? 22 : 30}" ${fld('restaurants',R,f,'data-num')}><span class="v">%</span></div></div>`;
+  const kA = avgOf('kitchen'), bA = avgOf('bar');
+  return `<div class="page-h"><div><h1>${esc(R.name)} at a glance</h1><p>${!dishes.length ? 'Start by adding ingredients and your first recipe.' : over.length ? `${over.length} of ${priced.length} priced items are over target.` : priced.length ? `All ${priced.length} priced items are on target.` : 'Nothing has a selling price yet.'}</p></div></div>
+  <div class="quick">
+    <button class="qa" data-act="log-price"><span class="i">${ico.receipt}</span><span>Log a delivery<small>Record what you paid</small></span></button>
+    <button class="qa" data-act="new-dish" data-id="kitchen"><span class="i">${ico.book}</span><span>New dish<small>Kitchen recipe</small></span></button>
+    <button class="qa" data-act="new-dish" data-id="bar"><span class="i">${ico.glass}</span><span>New drink<small>Bar recipe</small></span></button>
+    <button class="qa" data-act="new-ing"><span class="i">${ico.basket}</span><span>New ingredient<small>Add to your list</small></span></button>
+  </div>
+  <div class="kpis">
+    <div class="card kpi"><div class="k">Kitchen avg food cost</div><div class="v ${kA*100 > restTarget('kitchen') ? 'bad' : ''}">${pct(kA)}</div></div>
+    ${tgt('target_pct', 'Kitchen target')}
+    <div class="card kpi"><div class="k">Bar avg pour cost</div><div class="v ${bA*100 > restTarget('bar') ? 'bad' : ''}">${pct(bA)}</div></div>
+    ${tgt('bar_target_pct', 'Bar target')}
+    <div class="card kpi"><div class="k">Over target</div><div class="v ${over.length?'bad':''}">${over.length}</div></div>
+    <div class="card kpi"><div class="k">Price increases (60 days)</div><div class="v ${rises.length?'warn':''}">${rises.length}</div></div>
+  </div>
+  <div class="two">
+    <section class="card"><h2>Needs your attention</h2>${alerts.length ? `<ul class="alerts">${alerts.slice(0, 40).join('')}</ul>${alerts.length > 40 ? `<p class="xs mute">+ ${alerts.length - 40} more</p>` : ''}` : `<p class="mute">All good — nothing needs attention.</p>`}</section>
+    <section class="card"><h2>Cost % by item</h2>${priced.length ? `<p class="xs mute" style="margin:-8px 0 14px">Dark line = target</p><div class="bars">${priced.map(x => `<a class="bar" href="#recipe-${x.r.id}"><span class="lab"><span>${esc(x.r.name)} <span class="xs mute">${DEPTS[deptOf(x.r)]}</span></span><span class="${x.m.tone}">${pct(x.m.fc)}</span></span>${meter(x.m.fc, x.m.target, max, x.m.tone)}</a>`).join('')}</div>` : `<p class="mute">Set selling prices to see this.</p>`}</section>
+  </div>`;
+}
+function vEmptyRestaurant(R){
+  const canImport = /^sambal$/i.test(R.name.trim()) && STARTER;
+  return `<div class="page-h"><div><h1>Welcome to ${esc(R.name)}</h1><p>This restaurant has no ingredients or recipes yet.</p></div></div>
+  <div class="quick">
+    ${canImport ? `<button class="qa" data-act="import-starter"><span class="i">${ico.receipt}</span><span>Load Sambal's COGS sheet<small>${STARTER.ingredients.length} ingredients · ${STARTER.recipes.length} kitchen & bar recipes</small></span></button>` : ''}
+    <button class="qa" data-act="new-ing"><span class="i">${ico.basket}</span><span>Add first ingredient<small>Then log what you paid</small></span></button>
+    <button class="qa" data-act="new-dish" data-id="kitchen"><span class="i">${ico.book}</span><span>New dish<small>Kitchen recipe</small></span></button>
+    <button class="qa" data-act="new-dish" data-id="bar"><span class="i">${ico.glass}</span><span>New drink<small>Bar recipe</small></span></button>
+  </div>`;
+}
+
+function vRecipes(dept){
+  const f = UI.rfilter || 'all', all = mine('recipes').filter(r => deptOf(r) === dept).sort((a,b) => (a.category||'').localeCompare(b.category||'') || byName(a,b));
+  const dishes = all.filter(r => !r.is_sub), subs = all.filter(r => r.is_sub);
+  const bar = dept === 'bar', word = bar ? 'drink' : 'dish', subWord = bar ? 'base' : 'sub-recipe';
+  const card = r => { const m = metrics(r), yu = UNITS[r.yield_unit] || UNITS.portion, max = Math.max(60, m.target*1.6, isFinite(m.fc) ? m.fc*110 : 0);
+    return r.is_sub
+      ? `<a class="card rcard" href="#recipe-${r.id}" data-s="${esc((r.name+' '+(r.category||'')).toLowerCase())}"><div class="top"><span class="xs mute">${esc(r.category||'')}</span>${m.complete && !m.partial ? `<span class="pill">${bar ? 'Base' : 'Sub-recipe'}</span>` : `<span class="pill warn">${m.complete ? 'Missing prices' : 'Needs fixing'}</span>`}</div><h3>${esc(r.name)}</h3><div class="fig"><b>${m.complete ? unitCost(m.per/yu.f, yu.t) : '—'}</b></div><div class="foot"><span>Batch ${m.complete ? money2(m.batch) : '—'}</span><span>Makes ${nv(r.yield_qty)} ${esc(r.yield_unit)}</span></div></a>`
+      : `<a class="card rcard" href="#recipe-${r.id}" data-s="${esc((r.name+' '+(r.category||'')).toLowerCase())}"><div class="top"><span class="xs mute">${esc(r.category||'')}</span>${statusPill(m)}</div><h3>${esc(r.name)}</h3><div class="fig"><b class="${m.tone}">${pct(m.fc)}</b><span class="sm mute">${bar ? 'pour' : 'food'} cost · target ${m.target}%</span></div>${meter(m.fc, m.target, max, m.tone)}<div class="foot"><span>Cost ${m.complete ? money2(m.per) : '—'}</span><span>Price ${m.price ? money2(m.price) : '—'}</span></div></a>`; };
+  const cats = [...new Set(dishes.map(r => r.category || 'Other'))];
+  return `<div class="page-h"><div><h1>${bar ? 'Bar recipes' : 'Kitchen recipes'}</h1><p>${bar ? 'Cocktails and mocktails, built from bases (syrups, juices, premixes) made at the bar.' : 'Dishes you sell, and sub-recipes (sauces, pastes, stocks) made in the kitchen.'}</p></div><span class="sp"></span><button data-act="new-sub" data-id="${dept}">${ico.plus} New ${subWord}</button><button class="pri" data-act="new-dish" data-id="${dept}">${ico.plus} New ${word}</button></div>
+  <div class="tools">${searchBox('Search '+(bar ? 'drinks' : 'dishes'))}<div class="seg">${[['all','All'],['dish',bar ? 'Drinks' : 'Dishes'],['sub',bar ? 'Bases' : 'Sub-recipes']].map(([k,l]) => `<button data-act="rfilter" data-id="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div></div>
+  ${!all.length ? `<div class="empty"><b>No ${bar ? 'bar' : 'kitchen'} recipes yet</b><span>Create your first ${word}, or a ${subWord} that ${word}es can use.</span><button class="pri" data-act="new-dish" data-id="${dept}">${ico.plus} New ${word}</button></div>` : ''}
+  ${f !== 'sub' ? cats.map(c => `<div class="sec-t"><h2>${esc(c)}</h2><span class="mute sm">${dishes.filter(r => (r.category || 'Other') === c).length}</span></div><div class="grid">${dishes.filter(r => (r.category || 'Other') === c).map(card).join('')}</div>`).join('') : ''}
+  ${f !== 'dish' && subs.length ? `<div class="sec-t"><h2>${bar ? 'Bases' : 'Sub-recipes'}</h2><span class="mute sm">${subs.length}</span></div><div class="grid">${subs.map(card).join('')}</div>` : ''}`;
+}
+
+function vRecipe(id){
+  const r = byId('recipes', id); if(!r || r.restaurant_id !== RID) return `<div class="empty">This recipe isn't available. <a href="#kitchen">Back to recipes</a></div>`;
+  const m = metrics(r), yu = UNITS[r.yield_unit] || UNITS.portion, dept = deptOf(r), bar = dept === 'bar';
+  const max = Math.max(60, m.target*1.6, isFinite(m.fc) ? m.fc*110 : 0);
+  const cats = [...new Set(mine('recipes').filter(x => deptOf(x) === dept).map(x => x.category).filter(Boolean))];
+  return `<a class="back" href="#${dept}">← ${bar ? 'Bar' : 'Kitchen'} recipes</a>
+  <input class="title-in" ${fld('recipes',r,'name')} value="${esc(r.name)}" aria-label="Recipe name">
+  <div class="meta">
+    <label>Type<select ${fld('recipes',r,'is_sub')}><option value="">${bar ? 'Drink (sold to guests)' : 'Dish (sold to guests)'}</option><option value="1" ${r.is_sub?'selected':''}>${bar ? 'Base (used in drinks)' : 'Sub-recipe (used in dishes)'}</option></select></label>
+    <label>Section<select ${fld('recipes',r,'dept')}>${Object.entries(DEPTS).map(([k,v]) => `<option value="${k}" ${k===dept?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label>Category<input list="cats" ${fld('recipes',r,'category')} value="${esc(r.category||'')}" placeholder="${bar ? 'e.g. Cocktails' : 'e.g. Mains'}"></label>
+    ${r.is_sub
+      ? `<label>One batch makes<span class="row" style="flex-wrap:nowrap;gap:6px"><input type="number" min="0" step="any" ${fld('recipes',r,'yield_qty','data-num')} value="${nv(r.yield_qty)}"><select style="width:110px" ${fld('recipes',r,'yield_unit')}>${opts(['g','kg','ml','l','each','portion'], r.yield_unit)}</select></span></label>`
+      : `<label>One batch makes (${bar ? 'drinks' : 'portions'})<input type="number" min="0" step="any" ${fld('recipes',r,'yield_qty','data-num')} value="${nv(r.yield_qty)}"></label>`}
+  </div>
+  <datalist id="cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+  <div class="rgrid">
+    <section class="card">
+      <div class="row" style="margin-bottom:6px"><h2>Ingredients</h2><span class="mute sm">${m.rows.length} item${m.rows.length===1?'':'s'}</span></div>
+      ${m.rows.length ? `<div class="scroll"><table class="lines stack"><thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th class="n">Unit cost</th><th class="n">Cost</th><th></th></tr></thead><tbody>
+      ${m.rows.map(x => { if(x.fixed) return `<tr><td colspan="3"><input ${fld('recipe_lines',x.l,'label')} value="${esc(x.l.label||'')}" aria-label="Line name" style="font-weight:700"><div class="xs mute" style="margin-top:4px"><span class="pill">Fixed cost</span> ${esc(x.l.note||'')}</div></td><td class="n xs mute">per ${bar ? 'drink' : 'portion'}</td><td class="n"><input class="q" type="number" min="0" step="0.01" ${fld('recipe_lines',x.l,'manual_cost','data-num')} value="${nv(x.l.manual_cost)}" placeholder="$" aria-label="Cost" style="text-align:right">${m.batch && isFinite(x.cost) ? `<div class="xs mute">${(x.cost/m.batch*100).toFixed(0)}%</div>` : ''}</td><td><button class="icon" data-act="del-line" data-id="${x.l.id}" aria-label="Remove ${esc(x.name)}">${ico.trash}</button></td></tr>`;
+        const units = x.ing ? ingUnits(x.ing) : unitsFor(x.type || 'p');
+        return `<tr><td>${x.ing ? `<a class="nm" href="#ingredient-${x.ing.id}">${esc(x.name)}</a>` : x.sub ? `<a class="nm" href="#recipe-${x.sub.id}">${esc(x.name)}</a> <span class="pill">${bar ? 'Base' : 'Sub'}</span>` : esc(x.name)}${x.issue ? `<div class="xs warn">${esc(x.issue.split(': ').slice(1).join(': ') || x.issue)}</div>` : ''}</td>
+        <td><input class="q" type="number" min="0" step="any" ${fld('recipe_lines',x.l,'qty','data-num')} value="${nv(x.l.qty)}" aria-label="Quantity"></td>
+        <td><select class="u" ${fld('recipe_lines',x.l,'unit')} aria-label="Unit">${opts(units.includes(x.l.unit) ? units : [x.l.unit, ...units], x.l.unit)}</select></td>
+        <td class="n sm mute">${unitCost(x.unitCost, x.type)}</td><td class="n"><b>${money(x.cost)}</b>${m.batch && isFinite(x.cost) ? `<div class="xs mute">${(x.cost/m.batch*100).toFixed(0)}%</div>` : ''}</td>
+        <td><button class="icon" data-act="del-line" data-id="${x.l.id}" aria-label="Remove ${esc(x.name)}">${ico.trash}</button></td></tr>`; }).join('')}
+      </tbody></table></div>` : `<p class="mute">No ingredients yet — search below to add the first one.</p>`}
+      <form class="addline" id="addline" autocomplete="off">
+        <div class="combo"><input id="pick" role="combobox" aria-expanded="false" aria-controls="picklist" aria-autocomplete="list" placeholder="Search ingredients or ${bar ? 'bases' : 'sub-recipes'}…" aria-label="Ingredient or sub-recipe"><ul id="picklist" role="listbox" hidden></ul></div>
+        <input id="pickq" type="number" min="0" step="any" placeholder="Qty" aria-label="Quantity">
+        <select id="picku" aria-label="Unit">${opts(unitsFor('w','v','c'), bar ? 'oz' : 'g')}</select>
+        <button class="pri">${ico.plus} Add</button>
+      </form>
+      <p class="xs mute" style="margin:8px 0 0">${bar ? '1 oz = 30 ml. ' : ''}Need a quick estimate (e.g. garnish)? <button class="link" data-act="add-fixed" data-id="${r.id}">Add a fixed-cost line</button></p>
+      <label style="margin-top:22px">Notes / method<textarea ${fld('recipes',r,'notes')} placeholder="${bar ? 'Build, glass, garnish…' : 'Prep steps, plating, allergens…'}">${esc(r.notes||'')}</textarea></label>
+      ${r.is_sub ? `<h3 style="margin-top:22px">Used in</h3>${subUsedIn(r.id).length ? `<p>${subUsedIn(r.id).map(x => `<a class="nm" href="#recipe-${x.id}">${esc(x.name)}</a>`).join(', ')}</p>` : '<p class="mute">Not used in any recipe yet.</p>'}` : ''}
+      <div class="row" style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line)"><button data-act="dup-recipe" data-id="${r.id}">Duplicate</button><button class="danger" data-act="del-recipe" data-id="${r.id}">${ico.trash} Delete</button><span class="sp"></span><span class="xs mute">Last changed ${r.updated_at ? new Date(r.updated_at).toLocaleString() : '—'}${r.updated_by && r.updated_by !== 'demo' ? ' by '+esc(r.updated_by) : ''}</span></div>
+    </section>
+    <aside class="readout" aria-label="Cost summary">
+      ${r.is_sub
+        ? `<div><div class="k">Cost per ${yu.t==='w'?'kg':yu.t==='v'?'litre':esc(BASE[yu.t])}</div><div class="big">${m.complete ? unitCost(m.per/yu.f, yu.t).replace(/\/.*/, '') : '—'}</div>${yu.t==='v' && m.complete ? `<div class="sm" style="opacity:.8;margin-top:6px">${money(m.per/yu.f*30)} per oz</div>` : ''}</div>
+           <div class="rr"><span>Batch cost</span><b>${money2(m.batch)}</b></div>
+           <div class="rr"><span>Per ${esc(r.yield_unit)}</span><b>${money(m.per)}</b></div>`
+        : `<div class="row"><div class="k sp">${bar ? 'Pour cost' : 'Food cost'}</div>${statusPill(m)}</div>
+      <div><div class="big">${pct(m.fc)}</div>
+        <div class="meter" aria-hidden="true" style="margin-bottom:24px">${meter(m.fc, m.target, max, m.tone).slice(19, -6)}<em style="left:${m.target/max*100}%">target ${m.target}%</em></div></div>
+      <label>Selling price per ${bar ? 'drink' : 'portion'} ($)<input type="number" min="0" step="0.05" ${fld('recipes',r,'selling_price','data-num')} value="${nv(r.selling_price)}" placeholder="0.00"></label>
+      <div class="rr"><span>Cost per ${bar ? 'drink' : 'portion'}</span><b>${money2(m.per)}</b></div>
+      ${+r.yield_qty > 1 ? `<div class="rr"><span>Batch cost <span class="xs" style="opacity:.7">÷ ${nv(r.yield_qty)}</span></span><b>${money2(m.batch)}</b></div>` : ''}
+      <div class="rr"><span>Profit per ${bar ? 'drink' : 'portion'}</span><b>${m.price && m.complete ? money2(m.price - m.per) : '—'}</b></div>
+      <div class="rr"><span>Suggested price<div class="xs" style="opacity:.7">at ${m.target}%, rounded up</div></span><b>${m.complete ? money2(m.rounded) : '—'}</b></div>
+      ${m.complete && m.rounded > 0 && m.rounded !== m.price ? `<button data-act="use-price" data-id="${r.id}">Use ${money2(m.rounded)} as selling price</button>` : ''}
+      <label>Target for this ${bar ? 'drink' : 'dish'} (%)<input type="number" min="1" max="100" step="0.5" ${fld('recipes',r,'target_pct','data-num')} value="${nv(r.target_pct)}" placeholder="${restTarget(dept)} (${bar ? 'bar' : 'kitchen'} default)"></label>`}
+      ${m.issues.length ? `<div class="issues"><b>${m.complete ? 'Some prices are missing' : 'Cost is incomplete'}</b><ul>${m.issues.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>` : ''}
+    </aside>
+  </div>`;
+}
+
+function vIngredients(){
+  const f = UI.ifilter || 'all';
+  const list = mine('ingredients').filter(i => f === 'all' || (i.dept || 'kitchen') === f || i.dept === 'both').sort(byName);
+  const dl = i => i.dept === 'both' ? 'Kitchen & bar' : DEPTS[i.dept || 'kitchen'];
+  return `<div class="page-h"><div><h1>Ingredients</h1><p>Your master list. Recipes use the latest price from each ingredient's preferred supplier.</p></div><span class="sp"></span><button data-act="log-price">${ico.receipt} Log delivery</button><button class="pri" data-act="new-ing">${ico.plus} New ingredient</button></div>
+  <div class="tools">${searchBox('Search ingredients or category')}<div class="seg">${[['all','All'],['kitchen','Kitchen'],['bar','Bar']].map(([k,l]) => `<button data-act="ifilter" data-id="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div><label class="inline sm"><input type="checkbox" id="noprice" ${UI.noprice ? 'checked' : ''}> Only without a price</label></div>
+  ${list.length ? `<div class="card tcard scroll"><table class="stack"><thead><tr><th>Ingredient</th><th>Preferred supplier</th><th class="n">Price</th><th class="n">Usable cost</th><th class="n">Last price</th><th class="n">Used in</th><th></th></tr></thead><tbody>
+  ${list.map(i => { const pi = priceInfo(i), n = usedIn(i.id).length;
+    return `<tr class="hov" data-s="${esc((i.name+' '+(i.category||'')+' '+dl(i)).toLowerCase())}" ${pi.cur ? '' : 'data-np="1"'}><td><a class="nm" href="#ingredient-${i.id}">${esc(i.name)}</a><div class="xs mute">${esc([dl(i), i.category].filter(Boolean).join(' · '))}</div></td>
+    <td class="sm">${esc(supName(i.preferred_supplier_id))}${pi.fallback ? '<div class="xs warn">No price from them yet</div>' : ''}</td>
+    <td class="n"><b>${unitCost(pi.raw, i.base_type)}</b></td><td class="n">${+i.yield_pct && +i.yield_pct < 100 ? `${unitCost(pi.eff, i.base_type)}<div class="xs mute">${nv(i.yield_pct)}% yield</div>` : '<span class="mute sm">same</span>'}</td>
+    <td class="n">${pi.cur ? `<span class="sm">${fmtDate(pi.cur.date)}</span>` : '<span class="pill warn">No price</span>'}${pi.change ? `<div class="xs ${pi.change > 0 ? 'bad' : 'ok'}">${pi.change > 0 ? '▲ +' : '▼ '}${(pi.change*100).toFixed(0)}%</div>` : ''}</td>
+    <td class="n sm">${n}</td><td class="n"><button data-act="log-price" data-id="${i.id}" style="min-height:38px;padding:6px 14px;font-size:14px">Log price</button></td></tr>`; }).join('')}
+  </tbody></table></div>` : `<div class="empty"><b>No ingredients yet</b><span>Add what you buy, then log a price — e.g. $50 for 150 eggs.</span><button class="pri" data-act="new-ing">${ico.plus} New ingredient</button></div>`}`;
+}
+
+function vIngredient(id){
+  const i = byId('ingredients', id); if(!i || i.restaurant_id !== RID) return `<div class="empty">This ingredient isn't available. <a href="#ingredients">Back to ingredients</a></div>`;
+  const pi = priceInfo(i), alt = altOf(i);
+  const bySup = {}; pi.all.forEach(p => { if(!bySup[p.supplier_id||'']) bySup[p.supplier_id||''] = p; });
+  const recs = usedIn(i.id);
+  return `<a class="back" href="#ingredients">← Ingredients</a>
+  <input class="title-in" ${fld('ingredients',i,'name')} value="${esc(i.name)}" aria-label="Ingredient name">
+  <div class="kpis" style="margin-top:14px">
+    <div class="card kpi"><div class="k">Price used in recipes</div><div class="v">${unitCost(pi.raw, i.base_type)}</div><div class="xs mute">${pi.cur ? `${esc(supName(pi.cur.supplier_id))} · ${fmtDate(pi.cur.date)}` : 'No price yet'}</div></div>
+    <div class="card kpi"><div class="k">Usable cost (${nv(i.yield_pct)||100}% yield)</div><div class="v">${unitCost(pi.eff, i.base_type)}</div><div class="xs mute">${money(pi.eff)} per ${BASE[i.base_type]}</div></div>
+    <div class="card kpi"><div class="k">Change vs previous</div><div class="v ${pi.change > 0 ? 'bad' : pi.change < 0 ? 'ok' : ''}">${pi.change == null ? '—' : (pi.change > 0 ? '+' : '')+(pi.change*100).toFixed(1)+'%'}</div></div>
+  </div>
+  <section class="card"><h2>Details</h2><div class="meta" style="margin:0">
+    <label>Used by<select ${fld('ingredients',i,'dept')}>${[['kitchen','Kitchen'],['bar','Bar'],['both','Kitchen & bar']].map(([k,v]) => `<option value="${k}" ${k===(i.dept||'kitchen')?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label>Category<input ${fld('ingredients',i,'category')} value="${esc(i.category||'')}" list="icats"></label>
+    <label>Measured by<select ${fld('ingredients',i,'base_type')}>${Object.entries(KIND).map(([k,v]) => `<option value="${k}" ${k===i.base_type?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label>Yield %<span class="hint">Usable after trimming / waste</span><input type="number" min="1" max="100" step="0.5" ${fld('ingredients',i,'yield_pct','data-num')} value="${nv(i.yield_pct)}"></label>
+    <label>Preferred supplier<select ${fld('ingredients',i,'preferred_supplier_id')}><option value="">— none (latest price) —</option>${mine('suppliers').sort(byName).map(s => `<option value="${s.id}" ${s.id===i.preferred_supplier_id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+    <label>Conversion (optional)<span class="hint">${alt ? `Recipes can use ${esc(ingUnits(i).join(', '))}` : 'e.g. 1 egg = 50 g, so recipes can use grams'}</span><span class="row" style="flex-wrap:nowrap;gap:6px"><span style="white-space:nowrap;color:var(--ink)">1 ${BASE[i.base_type]} =</span><input type="number" min="0" step="any" ${fld('ingredients',i,'alt_qty','data-num')} value="${nv(i.alt_qty)}" placeholder="50"><select style="width:96px" ${fld('ingredients',i,'alt_unit')}><option value="">unit</option>${opts(unitsFor(...['w','v','c'].filter(t => t !== i.base_type)), i.alt_unit)}</select></span></label>
+  </div></section>
+  <datalist id="icats">${[...new Set(mine('ingredients').map(x => x.category).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+  <div class="sec-t"><h2 class="sp">Prices by supplier</h2><button class="pri" data-act="log-price" data-id="${i.id}">${ico.receipt} Log delivery</button></div>
+  ${Object.keys(bySup).length ? `<div class="card tcard scroll"><table class="stack"><thead><tr><th>Supplier</th><th>Latest</th><th class="n">Paid</th><th class="n">Unit cost</th><th></th></tr></thead><tbody>
+  ${Object.entries(bySup).map(([sid, p]) => `<tr><td><b>${esc(supName(sid))}</b> ${sid && sid === i.preferred_supplier_id ? '<span class="pill ok">Preferred</span>' : ''}</td><td class="sm">${fmtDate(p.date)}</td><td class="n sm">${money2(+p.price)} for ${nv(p.qty)}${+p.size !== 1 ? ' × '+nv(p.size) : ''} ${esc(p.unit)}</td><td class="n"><b>${unitCost(purchaseCost(p, i), i.base_type)}</b></td><td class="n">${sid && sid !== i.preferred_supplier_id && byId('suppliers', sid) ? `<button data-act="set-pref" data-id="${i.id}" data-s="${sid}" style="min-height:36px;font-size:14px">Make preferred</button>` : ''}</td></tr>`).join('')}
+  </tbody></table></div>` : `<div class="empty">No prices logged yet.<button class="pri" data-act="log-price" data-id="${i.id}">Log the first price</button></div>`}
+  ${pi.all.length ? `<div class="sec-t"><h2>Price history</h2></div><div class="card tcard scroll"><table class="stack"><thead><tr><th>Date</th><th>Supplier</th><th class="n">Paid</th><th class="n">Quantity</th><th class="n">Unit cost</th><th>Logged by</th><th></th></tr></thead><tbody>
+  ${pi.all.map(p => `<tr><td class="sm">${fmtDate(p.date)}</td><td class="sm">${esc(supName(p.supplier_id))}</td><td class="n">${money2(+p.price)}</td><td class="n sm">${nv(p.qty)}${+p.size !== 1 ? ' × '+nv(p.size) : ''} ${esc(p.unit)}</td><td class="n">${unitCost(purchaseCost(p, i), i.base_type)}</td><td class="xs">${esc(p.entered_by && p.entered_by !== 'demo' ? p.entered_by : '')}${p.note ? `<div class="mute">${esc(p.note)}</div>` : ''}</td><td><button class="icon" data-act="del-purchase" data-id="${p.id}" aria-label="Delete price entry">${ico.trash}</button></td></tr>`).join('')}
+  </tbody></table></div>` : ''}
+  <div class="sec-t"><h2>Used in ${recs.length} recipe${recs.length===1?'':'s'}</h2></div>
+  ${recs.length ? `<p>${recs.sort(byName).map(r => `<a class="nm" href="#recipe-${r.id}">${esc(r.name)}</a>${r.is_sub ? ' <span class="xs mute">(sub-recipe)</span>' : ''}`).join(' · ')}</p>` : '<p class="mute">Not used yet.</p>'}
+  <label style="margin-top:20px">Notes<textarea ${fld('ingredients',i,'notes')} placeholder="Brand, storage, specs…">${esc(i.notes||'')}</textarea></label>
+  <p style="margin-top:22px"><button class="danger" data-act="del-ing" data-id="${i.id}">${ico.trash} Delete ingredient</button></p>`;
+}
+
+function vSuppliers(){
+  const list = mine('suppliers').sort(byName);
+  return `<div class="page-h"><div><h1>Suppliers</h1><p>Who you buy from, and what they supply.</p></div><span class="sp"></span><button class="pri" data-act="edit-sup">${ico.plus} New supplier</button></div>
+  <div class="tools">${searchBox('Search suppliers')}</div>
+  ${list.length ? `<div class="grid">${list.map(s => { const ps = S.purchases.filter(p => p.supplier_id === s.id).sort(sortP), items = new Set(ps.map(p => p.ingredient_id)).size, pref = mine('ingredients').filter(i => i.preferred_supplier_id === s.id).length;
+    return `<div class="card rcard" data-s="${esc((s.name+' '+(s.contact||'')).toLowerCase())}"><div class="top"><h3>${esc(s.name)}</h3><button data-act="edit-sup" data-id="${s.id}" style="min-height:36px;padding:4px 14px;font-size:14px">Edit</button></div>
+    <div class="sm">${[s.contact, s.phone, s.email].filter(Boolean).map(esc).join('<br>') || '<span class="mute">No contact details</span>'}</div>${s.notes ? `<div class="xs mute">${esc(s.notes)}</div>` : ''}
+    <div class="foot"><span>${items} item${items===1?'':'s'} · preferred for ${pref}</span><span>${ps[0] ? fmtDate(ps[0].date) : '—'}</span></div></div>`; }).join('')}</div>` : `<div class="empty"><b>No suppliers yet</b><button class="pri" data-act="edit-sup">${ico.plus} New supplier</button></div>`}`;
+}
+
+/* ---------- dialogs ---------- */
+function supplierDlg(id){
+  const s = byId('suppliers', id) || {id: uid(), name:'', contact:'', phone:'', email:'', notes:''};
+  openDlg(`<form>${dhead(id ? 'Edit supplier' : 'New supplier')}
+    <label>Name<input name="name" required value="${esc(s.name)}"></label>
+    <div class="g2"><label>Contact person<input name="contact" value="${esc(s.contact||'')}"></label><label>Phone<input name="phone" type="tel" value="${esc(s.phone||'')}"></label></div>
+    <label>Email<input name="email" type="email" value="${esc(s.email||'')}"></label>
+    <label>Notes<textarea name="notes" placeholder="Delivery days, minimum order…">${esc(s.notes||'')}</textarea></label>
+    <div class="row">${id ? `<button type="button" class="danger" data-act="del-sup" data-id="${s.id}">Delete</button>` : ''}<span class="sp"></span><button type="button" data-act="close">Cancel</button><button class="pri">Save</button></div></form>`,
+    async fd => { for(const k of ['name','contact','phone','email','notes']) s[k] = fd.get(k).trim(); await put('suppliers', s); render(); });
+}
+function ingredientDlg(name = ''){
+  const cats = [...new Set(mine('ingredients').map(x => x.category).filter(Boolean))];
+  openDlg(`<form>${dhead('New ingredient')}
+    <label>Name<input name="name" required placeholder="e.g. Eggs, large" value="${esc(name)}"></label>
+    <div class="g2"><label>Used by<select name="dept">${[['kitchen','Kitchen'],['bar','Bar'],['both','Kitchen & bar']].map(([k,v]) => `<option value="${k}" ${k===(UI.lastDept||'kitchen')?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label>Category<input name="category" list="ncats" placeholder="e.g. Produce"></label></div>
+    <div class="g2"><label>Measured by<select name="base_type">${Object.entries(KIND).map(([k,v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label>Yield %<span class="hint">100 if nothing is trimmed</span><input name="yield_pct" type="number" min="1" max="100" step="0.5" value="100"></label></div>
+    <datalist id="ncats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <label>Preferred supplier<span class="hint">You can change this later</span><select name="sup"><option value="">— choose later —</option>${mine('suppliers').sort(byName).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>
+    <div class="row"><span class="sp"></span><button type="button" data-act="close">Cancel</button><button class="pri">Next: log price →</button></div></form>`,
+    async fd => {
+      const nm = fd.get('name').trim();
+      if(mine('ingredients').some(i => i.name.toLowerCase() === nm.toLowerCase())){ toast('An ingredient with that name already exists', true); return false; }
+      const i = {id: uid(), restaurant_id: RID, name: nm, category: fd.get('category').trim(), base_type: fd.get('base_type'), dept: fd.get('dept'), yield_pct: +fd.get('yield_pct') || 100, alt_qty: null, alt_unit: null, preferred_supplier_id: fd.get('sup') || null, notes: ''};
+      await put('ingredients', i, true); render(); setTimeout(() => priceDlg(i.id), 50);
+    });
+}
+function priceDlg(ingId){
+  const ings = mine('ingredients').sort(byName); if(!ings.length){ ingredientDlg(); return; }
+  const sups = mine('suppliers').sort(byName), pre = byId('ingredients', ingId);
+  openDlg(`<form>${dhead('Log a delivery')}
+    <label>Ingredient<select name="ing">${ings.map(i => `<option value="${i.id}" ${i.id===ingId?'selected':''}>${esc(i.name)}</option>`).join('')}</select></label>
+    <div class="step"><div class="t">1. What did you pay?</div>
+      <div class="g2"><label>Total price ($)<input name="price" type="number" min="0" step="0.01" required placeholder="50.00" inputmode="decimal"></label>
+      <label>Date received<input name="date" type="date" value="${today()}" required></label></div>
+      <label>Supplier<select name="sup">${sups.map(s => `<option value="${s.id}" ${pre && s.id === pre.preferred_supplier_id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}<option value="__new" ${sups.length ? '' : 'selected'}>+ New supplier…</option></select></label>
+      <label id="nsw" hidden>New supplier name<input name="newsup"></label></div>
+    <div class="step"><div class="t">2. How much did you get?</div>
+      <div class="g2"><label>Quantity<input name="qty" type="number" min="0" step="any" required value="1" inputmode="decimal"></label>
+      <label>× Size each<input name="size" type="number" min="0" step="any" value="1" inputmode="decimal"></label>
+      <label>Unit<select name="unit"></select></label></div>
+      <span class="hint">Examples: 150 × 1 each (eggs) · 12 × 500 ml (a case) · 1 × 25 kg (a sack)</span></div>
+    <div class="pv" id="pv">—</div>
+    <label class="inline"><input type="checkbox" name="pref"> Make this the preferred supplier for this ingredient</label>
+    <label>Note (optional)<input name="note" placeholder="Invoice #, promo price…"></label>
+    <div class="row"><span class="sp"></span><button type="button" data-act="close">Cancel</button><button class="pri">Save price</button></div></form>`,
+    async fd => {
+      const ing = byId('ingredients', fd.get('ing'));
+      const p = {id: uid(), restaurant_id: RID, ingredient_id: ing.id, supplier_id: fd.get('sup'), date: fd.get('date'), price: +fd.get('price'), qty: +fd.get('qty'), size: +fd.get('size') || 1, unit: fd.get('unit'), note: fd.get('note').trim(), entered_by: USER};
+      if(!(purchaseCost(p, ing) > 0)){ toast('Check the price, quantity and unit', true); return false; }
+      if(p.supplier_id === '__new'){ const name = fd.get('newsup').trim(); if(!name){ toast('Enter the new supplier name', true); return false; } const s = {id: uid(), restaurant_id: RID, name, contact:'', phone:'', email:'', notes:''}; await put('suppliers', s, true); p.supplier_id = s.id; }
+      if(!LIVE) p.created_at = new Date().toISOString();
+      await put('purchases', p, true);
+      if(fd.get('pref') || !ing.preferred_supplier_id){ ing.preferred_supplier_id = p.supplier_id; await put('ingredients', ing, true); }
+      toast('Price saved'); render();
+    },
+    f => {
+      const ing = byId('ingredients', f.ing.value), units = ingUnits(ing);
+      if(f.unit.dataset.for !== ing.id){ f.unit.innerHTML = opts(units, ing.base_type === 'w' ? 'kg' : ing.base_type === 'v' ? 'l' : 'each'); f.unit.dataset.for = ing.id; f.pref.checked = !ing.preferred_supplier_id; }
+      f.querySelector('#nsw').hidden = f.sup.value !== '__new';
+      const p = {qty: +f.qty.value, size: +f.size.value || 1, unit: f.unit.value, price: +f.price.value}, c = purchaseCost(p, ing), total = toBase(p.qty*p.size, p.unit, ing.base_type, altOf(ing));
+      const y = (+ing.yield_pct || 100), bu = BASE[ing.base_type] === 'each' ? 'piece' : BASE[ing.base_type];
+      f.querySelector('#pv').innerHTML = (c > 0) ? `<span class="xs" style="opacity:.8">${money2(p.price)} ÷ ${nv(total)} ${bu}${total===1||bu!=='piece'?'':'s'}</span><b>${ing.base_type === 'c' ? money(c)+' per piece' : unitCost(c, ing.base_type)}</b>${y < 100 ? `<span class="xs" style="opacity:.8">Usable after ${y}% yield: ${unitCost(c/(y/100), ing.base_type)}</span>` : ''}` : '<span class="sm">Enter price and quantity to see the cost per unit</span>';
+    });
+}
+function dupDlg(id){
+  const r = byId('recipes', id);
+  openDlg(`<form>${dhead('Duplicate recipe')}
+    <label>New name<input name="name" required value="${esc(r.name)} (copy)"></label>
+    <div class="row"><span class="sp"></span><button type="button" data-act="close">Cancel</button><button class="pri">Duplicate</button></div></form>`,
+    async fd => {
+      const n = {...r, id: uid(), name: fd.get('name').trim()}; delete n.created_at; delete n.updated_at; delete n.updated_by;
+      await put('recipes', n, true);
+      for(const l of linesOf(r.id)){ const c = {...l, id: uid(), recipe_id: n.id}; delete c.created_at; delete c.updated_at; delete c.updated_by; await put('recipe_lines', c, true); }
+      toast('Duplicated'); location.hash = 'recipe-'+n.id;
+    });
+}
+function pwDlg(){
+  openDlg(`<form>${dhead('Change password')}<label>New password<input name="pw" type="password" minlength="8" required autocomplete="new-password"></label>
+    <div class="row"><span class="sp"></span><button type="button" data-act="close">Cancel</button><button class="pri">Save</button></div></form>`,
+    async fd => { const {error} = await Live.sb.auth.updateUser({password: fd.get('pw')}); if(error){ toast(error.message, true); return false; } toast('Password changed'); });
+}
+
+/* ---------- ingredient picker (recipe page) ---------- */
+let PICK = null, PI = -1;
+function pickItems(q){
+  q = q.trim().toLowerCase(); const r = byId('recipes', route().slice(7));
+  const ings = mine('ingredients').map(i => ({k:'i', id:i.id, name:i.name, info:unitCost(priceInfo(i).eff, i.base_type), cat:i.category||''}));
+  const subs = mine('recipes').filter(x => x.is_sub && x.id !== r.id && !subUsedInDeep(r.id, x.id)).map(s => { const m = recipeCost(s), yu = UNITS[s.yield_unit] || UNITS.portion; return {k:'s', id:s.id, name:s.name, info:unitCost(m.per/yu.f, yu.t), cat:'Sub-recipe'}; });
+  return [...subs, ...ings].filter(x => !q || x.name.toLowerCase().includes(q))
+    .sort((a,b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) || byName(a,b)).slice(0, 8);
+}
+function showPick(){
+  const inp = $('#pick'), ul = $('#picklist'), q = inp.value.trim(), items = pickItems(q);
+  PI = items.length ? 0 : -1;
+  ul.innerHTML = items.map((x,k) => `<li role="option" data-k="${x.k}" data-id="${x.id}" class="${k===PI?'act':''}"><span>${esc(x.name)}<small>${esc(x.cat)}</small></span><b>${esc(x.info)}</b></li>`).join('')
+    + (q && !items.some(x => x.name.toLowerCase() === q.toLowerCase()) ? `<li class="new" data-new="1">+ Add “${esc(q)}” as a new ingredient</li>` : '');
+  ul.hidden = !ul.children.length; inp.setAttribute('aria-expanded', String(!ul.hidden));
+}
+function setPickUnits(){
+  const u = $('#picku'); if(!PICK) return;
+  if(PICK.k === 'i'){ const ing = byId('ingredients', PICK.id); u.innerHTML = opts(ingUnits(ing), BASE[ing.base_type]); }
+  else { const s = byId('recipes', PICK.id), t = (UNITS[s.yield_unit] || UNITS.portion).t; u.innerHTML = opts(unitsFor(t), BASE[t]); }
+}
+function choose(li){
+  const inp = $('#pick'); $('#picklist').hidden = true;
+  if(li.dataset.new){ ingredientDlg(inp.value.trim()); return; }
+  PICK = {k: li.dataset.k, id: li.dataset.id}; inp.value = byId(PICK.k === 'i' ? 'ingredients' : 'recipes', PICK.id).name;
+  setPickUnits(); $('#pickq').focus();
+}
+
+/* ---------- shell & routing ---------- */
+const route = () => decodeURIComponent(location.hash.slice(1)) || 'overview';
+function render(){
+  memo.clear();
+  const R = byId('restaurants', RID); if(!R) return;
+  const rt = route(), rr = rt.startsWith('recipe-') ? byId('recipes', rt.slice(7)) : null, sec = rt.startsWith('recipe-') ? (rr ? deptOf(rr) : 'kitchen') : rt.startsWith('ingredient-') ? 'ingredients' : rt === 'recipes' ? 'kitchen' : rt;
+  if(sec === 'kitchen' || sec === 'bar') UI.lastDept = sec;
+  $('#rname').textContent = R.name; $('#mark').textContent = R.name[0];
+  $('#nav').innerHTML = [['overview','Overview',ico.home],['kitchen','Kitchen',ico.book],['bar','Bar',ico.glass],['ingredients','Ingredients',ico.basket],['suppliers','Suppliers',ico.truck]].map(([k,l,i]) => `<a href="#${k}" class="${sec===k?'on':''}">${i}<span>${l}</span></a>`).join('');
+  const rs = [...S.restaurants].sort(byName);
+  $('#switch').innerHTML = rs.length > 1 ? `<label for="rsel">${LIVE ? 'Restaurant' : 'Demo: signed in as staff of'}</label><select id="rsel">${rs.map(r => `<option value="${r.id}" ${r.id===RID?'selected':''}>${esc(r.name)}</option>`).join('')}</select>` : '';
+  $('#who').innerHTML = LIVE ? `<span class="em">${esc(USER)}</span><button class="pwb" data-act="pw">Change password</button><button data-act="signout">Sign out</button>` : `<span class="em">Demo mode</span><button class="pwb" data-act="reset-demo">Reset sample data</button>`;
+  const html = rt.startsWith('recipe-') ? vRecipe(rt.slice(7)) : rt.startsWith('ingredient-') ? vIngredient(rt.slice(11))
+    : (sec === 'kitchen' || sec === 'bar') ? vRecipes(sec) : sec === 'ingredients' ? vIngredients() : sec === 'suppliers' ? vSuppliers() : vOverview();
+  const a = document.activeElement, fid = a && a.id && $('#app').contains(a) ? a.id : null;
+  $('#app').innerHTML = (LIVE ? '' : `<div class="demo"><span><b>Demo with sample data</b>, saved only in this browser. Each restaurant's staff only see their own restaurant — switch in the sidebar to preview both. See SETUP.md to go live.</span></div>`) + html;
+  PICK = null;
+  if(fid){ const el = document.getElementById(fid); if(el) el.focus(); }
+  filter();
+}
+function filter(){ const q = $('#q'); if(!q) return; const v = q.value.trim().toLowerCase(), np = $('#noprice')?.checked; UI.q = q.value; document.querySelectorAll('[data-s]').forEach(el => el.hidden = (v && !el.dataset.s.includes(v)) || (np && !el.dataset.np)); }
+
+document.addEventListener('input', e => {
+  if(e.target.id === 'q') filter();
+  if(e.target.id === 'pick'){ PICK = null; showPick(); }
+});
+document.addEventListener('focusin', e => { if(e.target.id === 'pick') showPick(); });
+document.addEventListener('focusout', e => { if(e.target.id === 'pick') setTimeout(() => { const ul = $('#picklist'); if(ul) ul.hidden = true; }, 150); });
+document.addEventListener('keydown', e => {
+  if(e.target.id !== 'pick') return;
+  const ul = $('#picklist'), lis = [...ul.children];
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(ul.hidden) return showPick(); PI = (PI + (e.key === 'ArrowDown' ? 1 : -1) + lis.length) % lis.length; lis.forEach((l,k) => l.classList.toggle('act', k === PI)); lis[PI]?.scrollIntoView({block:'nearest'}); }
+  if(e.key === 'Enter' && !ul.hidden && lis[PI]){ e.preventDefault(); choose(lis[PI]); }
+  if(e.key === 'Escape'){ ul.hidden = true; }
+});
+document.addEventListener('mousedown', e => { const li = e.target.closest('#picklist li'); if(li){ e.preventDefault(); choose(li); } });
+document.addEventListener('change', e => {
+  if(e.target.id === 'noprice'){ UI.noprice = e.target.checked; saveUI(); filter(); return; }
+  if(e.target.id === 'rsel'){ RID = e.target.value; UI.rest = RID; saveUI(); if(/^(recipe|ingredient)-/.test(route())) location.hash = 'overview'; render(); return; }
+  const el = e.target.closest('[data-f]'); if(!el || !el.dataset.t) return;
+  const t = el.dataset.t, row = byId(t, el.dataset.id); if(!row) return;
+  let v = el.value; if(el.hasAttribute('data-num')) v = v === '' ? null : +v;
+  if(t === 'recipes' && el.dataset.f === 'is_sub'){ v = !!v; if(!v){ row.yield_unit = 'portion'; row.yield_qty = 1; } else if(row.yield_unit === 'portion'){ row.yield_unit = 'g'; row.yield_qty = 1000; } }
+  if(t === 'ingredients' && ['preferred_supplier_id','alt_unit'].includes(el.dataset.f) && !v) v = null;
+  if(t === 'ingredients' && el.dataset.f === 'base_type'){ row.alt_qty = null; row.alt_unit = null; }
+  if(el.dataset.f === 'name' && !String(v).trim()) return render();
+  row[el.dataset.f] = v;
+  put(t, row);
+  setTimeout(render, 0);
+});
+document.addEventListener('submit', async e => {
+  if(e.target.id !== 'addline') return; e.preventDefault();
+  const r = byId('recipes', route().slice(7)), q = +$('#pickq').value;
+  if(!PICK){ const v = $('#pick').value.trim().toLowerCase(); const i = mine('ingredients').find(x => x.name.toLowerCase() === v), s = mine('recipes').find(x => x.is_sub && x.name.toLowerCase() === v && x.id !== r.id); if(i || s){ PICK = i ? {k:'i', id:i.id} : {k:'s', id:s.id}; setPickUnits(); } }
+  if(!PICK){ toast('Pick an ingredient from the list', true); $('#pick').focus(); return; }
+  if(!(q > 0)){ toast('Enter a quantity', true); $('#pickq').focus(); return; }
+  const l = {id: uid(), restaurant_id: RID, recipe_id: r.id, ingredient_id: PICK.k === 'i' ? PICK.id : null, sub_recipe_id: PICK.k === 's' ? PICK.id : null, qty: q, unit: $('#picku').value, sort: linesOf(r.id).length};
+  await put('recipe_lines', l, true); render(); $('#pick').focus();
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if(!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if(act === 'close'){ dlg.close(); return; }
+  if(act === 'rfilter'){ UI.rfilter = id; saveUI(); render(); }
+  if(act === 'ifilter'){ UI.ifilter = id; saveUI(); render(); }
+  if(act === 'add-fixed'){ await put('recipe_lines', {id: uid(), restaurant_id: RID, recipe_id: id, ingredient_id: null, sub_recipe_id: null, label: 'Garnish', note: '', manual_cost: null, qty: 1, unit: 'each', sort: linesOf(id).length}, true); render(); }
+  if(act === 'import-starter'){ b.disabled = true; toast('Importing…'); try{ await importStarter(); toast('Sambal COGS data loaded'); }catch(err){ toast('Import failed: '+err.message, true); } render(); }
+  if(act === 'new-dish' || act === 'new-sub'){ const s = act === 'new-sub', dp = id === 'bar' ? 'bar' : 'kitchen'; const r = {id: uid(), restaurant_id: RID, dept: dp, name: s ? (dp === 'bar' ? 'New base' : 'New sub-recipe') : (dp === 'bar' ? 'New drink' : 'New dish'), category: '', is_sub: s, yield_qty: s ? 1000 : 1, yield_unit: s ? (dp === 'bar' ? 'ml' : 'g') : 'portion', selling_price: null, target_pct: null, notes: ''}; await put('recipes', r, true); location.hash = 'recipe-'+r.id; setTimeout(() => { const t = document.querySelector('.title-in'); t?.focus(); t?.select(); }, 30); }
+  if(act === 'del-line'){ await del('recipe_lines', id); render(); }
+  if(act === 'use-price'){ const r = byId('recipes', id); r.selling_price = metrics(r).rounded; await put('recipes', r); render(); }
+  if(act === 'dup-recipe') dupDlg(id);
+  if(act === 'del-recipe'){ const r = byId('recipes', id), u = subUsedIn(id); if(u.length){ toast(`Used in ${u.map(x => x.name).join(', ')} — remove it there first`, true); return; } if(await confirmBox(`Delete "${r.name}"? This can't be undone.`)){ const dp = deptOf(r); await del('recipes', id); location.hash = dp; } }
+  if(act === 'new-ing') ingredientDlg();
+  if(act === 'log-price') priceDlg(id);
+  if(act === 'set-pref'){ const i = byId('ingredients', id); i.preferred_supplier_id = b.dataset.s; await put('ingredients', i); render(); }
+  if(act === 'del-purchase'){ if(await confirmBox('Delete this price entry? Recipe costs will recalculate.')){ await del('purchases', id); render(); } }
+  if(act === 'del-ing'){ const i = byId('ingredients', id), u = S.recipe_lines.filter(l => l.ingredient_id === id); if(u.length){ toast(`Used in ${u.length} recipe line(s) — remove it from those recipes first`, true); return; } if(await confirmBox(`Delete "${i.name}" and its price history?`)){ await del('ingredients', id); location.hash = 'ingredients'; } }
+  if(act === 'edit-sup') supplierDlg(id);
+  if(act === 'del-sup'){ dlg.close(); const s = byId('suppliers', id); setTimeout(async () => { if(await confirmBox(`Delete supplier "${s.name}"? Their past prices stay, marked "Deleted supplier".`)){ S.ingredients.forEach(i => { if(i.preferred_supplier_id === id) i.preferred_supplier_id = null; }); await del('suppliers', id); render(); } }, 30); }
+  if(act === 'reset-demo'){ if(await confirmBox('Replace everything in this browser with the original sample data?', 'Reset')){ S = seed(); Demo.persist(); render(); } }
+  if(act === 'pw') pwDlg();
+  if(act === 'signout'){ await Live.sb.auth.signOut(); location.reload(); }
+});
+addEventListener('hashchange', () => { UI.q = ''; render(); scrollTo(0, 0); });
+document.addEventListener('visibilitychange', async () => {
+  if(!LIVE || document.hidden || dlg.open) return;
+  try{ const d = await B.load(); if(document.activeElement?.closest?.('#app input,#app select,#app textarea')) return; S = d; render(); }catch{}
+});
+
+/* ---------- starter data (from Sambal COGS sheet) ---------- */
+const STARTER = (() => { try{ return JSON.parse(document.getElementById('starter').textContent); }catch{ return null; } })();
+function starterRows(rid){
+  const T = Object.fromEntries(TABLES.map(t => [t, []])), map = {}, key = (p, k) => map[p+k] || (map[p+k] = uid()), d = today();
+  for(const s of STARTER.suppliers) T.suppliers.push({id: key('s', s.k), restaurant_id: rid, name: s.name, contact: '', phone: '', email: '', notes: ''});
+  for(const i of STARTER.ingredients) T.ingredients.push({id: key('i', i.k), restaurant_id: rid, name: i.name, dept: i.dept, category: i.category || '', base_type: i.base_type, yield_pct: 100, alt_qty: i.alt_qty ?? null, alt_unit: i.alt_unit ?? null, preferred_supplier_id: i.pref ? key('s', i.pref) : null, notes: i.notes || ''});
+  for(const p of STARTER.purchases) T.purchases.push({id: uid(), restaurant_id: rid, ingredient_id: key('i', p.ing), supplier_id: p.sup ? key('s', p.sup) : null, date: d, price: p.price, qty: p.qty, size: p.size, unit: p.unit, note: p.note || 'Imported from COGS sheet', entered_by: USER});
+  for(const r of STARTER.recipes) T.recipes.push({id: key('r', r.k), restaurant_id: rid, dept: r.dept, name: r.name, category: r.category, is_sub: r.is_sub, yield_qty: r.yield_qty, yield_unit: r.yield_unit, selling_price: r.selling_price, target_pct: null, notes: ''});
+  for(const l of STARTER.lines) T.recipe_lines.push({id: uid(), restaurant_id: rid, recipe_id: key('r', l.rec), ingredient_id: l.ing ? key('i', l.ing) : null, sub_recipe_id: l.sub ? key('r', l.sub) : null, qty: l.qty, unit: l.unit, sort: l.sort, label: l.label ?? null, note: l.note ?? null, manual_cost: l.manual_cost ?? null});
+  return T;
+}
+async function importStarter(){
+  const T = starterRows(RID);
+  for(const t of ['suppliers','ingredients','purchases','recipes','recipe_lines']){ await B.bulk(t, T[t]); S[t].push(...T[t]); }
+  if(!LIVE) Demo.persist();
+}
+function seed(){
+  const D = Object.fromEntries(TABLES.map(t => [t, []]));
+  const a = {id: uid(), name: 'Sambal', target_pct: 30, bar_target_pct: 22}, b = {id: uid(), name: 'Sabang Merauke', target_pct: 30, bar_target_pct: 22};
+  D.restaurants.push(a, b);
+  if(STARTER){ const T = starterRows(a.id); for(const t of TABLES) if(T[t]) D[t].push(...T[t]); }
+  return D;
+}
+
+/* ---------- auth & boot ---------- */
+function fullScreen(html){ $('#shell').hidden = true; let el = $('#full'); if(!el){ el = document.createElement('div'); el.id = 'full'; document.body.prepend(el); } el.innerHTML = html; return el; }
+function loginView(msg){
+  fullScreen(`<div class="login"><div class="box"><span class="mark" style="background:#1a3020;color:#fffcf6">S</span><h1>Sign in</h1><p class="mute" style="margin:0">Food cost calculator — staff accounts only. Ask your manager for an invite.</p>${msg ? `<p class="pill bad" style="white-space:normal">${esc(msg)}</p>` : ''}
+    <form id="lf"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="pw" type="password" autocomplete="current-password" required></label><button class="pri" style="justify-content:center">Sign in</button><button type="button" class="link" id="forgot">Forgot password?</button></form></div></div>`);
+  const f = $('#lf');
+  f.onsubmit = async e => { e.preventDefault(); const {error} = await Live.sb.auth.signInWithPassword({email: f.email.value.trim(), password: f.pw.value}); if(error) return loginView(error.message); location.reload(); };
+  $('#forgot').onclick = async () => { const em = f.email.value.trim(); if(!em) return toast('Type your email first', true); const {error} = await Live.sb.auth.resetPasswordForEmail(em, {redirectTo: location.origin + location.pathname}); toast(error ? error.message : 'Check your email for a reset link', !!error); };
+}
+function setPwView(){
+  fullScreen(`<div class="login"><div class="box"><h1>Set your password</h1><p class="mute" style="margin:0">Choose a password for ${esc(USER)}.</p><form id="pf"><label>New password (8+ characters)<input name="pw" type="password" minlength="8" autocomplete="new-password" required></label><button class="pri" style="justify-content:center">Save and continue</button></form></div></div>`);
+  $('#pf').onsubmit = async e => { e.preventDefault(); const {error} = await Live.sb.auth.updateUser({password: e.target.pw.value}); if(error) return toast(error.message, true); history.replaceState(null, '', location.pathname); location.reload(); };
+}
+async function start(){
+  try{ S = await B.load(); }catch(e){ $('#app').innerHTML = `<div class="empty">Could not load data: ${esc(e.message)}</div>`; return; }
+  if(!LIVE) Demo.persist();
+  if(!S.restaurants.length){
+    fullScreen(`<div class="login"><div class="box"><h1>No restaurant yet</h1><p class="mute" style="margin:0">${esc(USER)} is signed in but isn't linked to a restaurant. Ask the owner to add you, then reload.</p><button data-act="signout">Sign out</button></div></div>`);
+    return;
+  }
+  RID = byId('restaurants', UI.rest) ? UI.rest : (S.restaurants.find(r => /^sambal$/i.test(r.name)) || [...S.restaurants].sort(byName)[0]).id;
+  if(!/^(recipe|ingredient)-/.test(route()) && !['overview','kitchen','bar','ingredients','suppliers'].includes(route())) history.replaceState(null, '', location.pathname);
+  render();
+}
+async function boot(){
+  if(!WANT_LIVE){ B = Demo; USER = 'demo'; return start(); }
+  const needPw = /type=(invite|recovery)/.test(location.hash);
+  try{ await new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'; s.onload = ok; s.onerror = fail; document.head.append(s); }); }
+  catch{ $('#app').innerHTML = '<div class="empty">Could not load the sign-in library. Check your connection and reload.</div>'; return; }
+  Live.sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey); B = Live; LIVE = true;
+  const {data: {session}} = await Live.sb.auth.getSession();
+  if(!session) return loginView();
+  USER = session.user.email;
+  if(needPw) return setPwView();
+  start();
+}
+boot();
+}
+</script>
+</body>
+</html>
